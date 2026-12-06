@@ -1,5 +1,7 @@
 .decision-card {
-  background: linear-gradient(135deg, var(--color-navy-900), var(--color-navy-700));
+  background:
+    radial-gradient(circle at 100% 0%, rgba(232, 130, 12, 0.32), transparent 55%),
+    linear-gradient(135deg, var(--color-ink-900), var(--color-ink-700));
   color: #fff;
   border-radius: var(--radius-lg);
   padding: var(--sp-5);
