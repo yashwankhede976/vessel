@@ -1,11 +1,14 @@
 .topnav {
   height: var(--topnav-height);
-  background: var(--color-navy-800);
-  color: #fff;
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--sp-4);
+  padding: 0 var(--sp-5);
   flex-shrink: 0;
   z-index: 50;
   box-shadow: var(--shadow-sm);
@@ -22,7 +25,7 @@
   display: none;
   background: none;
   border: none;
-  color: #fff;
+  color: var(--color-ink-900);
   font-size: 1.25rem;
   cursor: pointer;
   padding: var(--sp-1) var(--sp-2);
@@ -42,41 +45,53 @@
 .topnav__name {
   font-weight: 700;
   font-size: var(--fs-lg);
-  letter-spacing: 0.02em;
+  letter-spacing: -0.01em;
+  color: var(--color-ink-900);
 }
 
 .topnav__hint {
   font-size: var(--fs-xs);
-  color: #9fb3c8;
+  color: var(--color-text-muted);
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: 4px 12px;
+  font-weight: 500;
 }
 
 .topnav__icon-btn {
   background: none;
   border: none;
-  color: #cdd8e3;
+  color: var(--color-text-muted);
   font-size: 1.1rem;
   cursor: pointer;
   padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-pill);
 }
 
 .topnav__icon-btn:hover {
-  color: #fff;
+  color: var(--color-accent-strong);
+  background: var(--color-accent-soft);
 }
 
 .topnav__avatar {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: var(--color-accent);
-  color: #fff;
+  background: var(--gradient-accent);
+  color: var(--color-on-accent);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--fs-xs);
   font-weight: 700;
+  box-shadow: var(--shadow-accent);
 }
 
 @media (max-width: 900px) {
+  .topnav {
+    padding: 0 var(--sp-4);
+  }
   .topnav__menu {
     display: block;
   }
