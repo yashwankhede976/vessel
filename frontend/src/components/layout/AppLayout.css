@@ -17,6 +17,11 @@
   padding: var(--sp-5) var(--sp-6);
 }
 
+/* Vertical rhythm between stacked top-level cards (grid children are unaffected). */
+.app-layout__content > .ui-card + .ui-card {
+  margin-top: var(--sp-4);
+}
+
 .app-layout__backdrop {
   display: none;
 }
