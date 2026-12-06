@@ -1,44 +1,67 @@
 /*
- * Vessel design system — maritime / enterprise visual language.
- * Plain CSS variables (no UI framework dependency). Clean, professional,
- * data-dense. Not derived from any third-party product's branding or assets.
+ * Vessel design system — warm, modern, glassy.
+ * Palette: cream canvas, near-black ink, orange -> amber accent.
+ * Typeface: Poppins (loaded in index.html), with system fallbacks.
+ * Plain CSS variables (no UI framework dependency).
  */
 :root {
-  /* Brand / accent — deep maritime navy + teal. */
-  --color-navy-900: #0b1f33;
-  --color-navy-800: #10293f;
-  --color-navy-700: #16374f;
-  --color-navy-600: #1f4a67;
-  --color-accent: #0e7c86;      /* teal */
-  --color-accent-hover: #0b656d;
-  --color-accent-soft: #e2f1f2;
+  /* Ink (text + dark surfaces). */
+  --color-ink-900: #0d0d0d;
+  --color-ink-800: #1a1814;
+  --color-ink-700: #2b2823;
+  --color-ink-600: #3d3a35;
 
-  /* Neutrals. */
-  --color-bg: #f4f6f8;
-  --color-surface: #ffffff;
-  --color-surface-alt: #f8fafc;
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
-  --color-text: #1a2733;
-  --color-text-muted: #5b6b7b;
-  --color-text-subtle: #8494a3;
+  /*
+   * Legacy aliases: components were written against "navy-*" tokens. They now
+   * resolve to the warm ink scale so existing styles pick up the new theme.
+   */
+  --color-navy-900: var(--color-ink-900);
+  --color-navy-800: var(--color-ink-800);
+  --color-navy-700: var(--color-ink-700);
+  --color-navy-600: var(--color-ink-600);
+
+  /* Brand accent — orange to amber. */
+  --color-accent: #e8820c;
+  --color-accent-hover: #cf7007;
+  --color-accent-strong: #b25a05;     /* AA-contrast accent for text on light */
+  --color-accent-soft: #fbe8cd;
+  --color-gold: #d4a62c;
+  --gradient-accent: linear-gradient(135deg, #ec8a0c 0%, #d4a62c 100%);
+  --gradient-accent-hover: linear-gradient(135deg, #d97a05 0%, #c4961f 100%);
+  --color-on-accent: #1a1814;         /* dark text reads best on the amber gradient */
+
+  /* Neutrals (warm). */
+  --color-bg: #f3ebdc;
+  --color-surface: #fffdf8;
+  --color-surface-alt: #faf5ea;
+  --color-border: #e8decb;
+  --color-border-strong: #d6c8ae;
+  --color-text: #14110d;
+  --color-text-muted: #5a5247;
+  --color-text-subtle: #857b6c;
+
+  /* Glass surfaces (cards, nav) over the ambient background. */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-strong: rgba(255, 255, 255, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --glass-blur: blur(14px) saturate(140%);
 
   /* Status. */
-  --color-success: #1a7f4b;
-  --color-success-soft: #e4f4ea;
-  --color-warning: #b7791f;
-  --color-warning-soft: #fdf3e0;
+  --color-success: #1f7a4d;
+  --color-success-soft: #e1f2e7;
+  --color-warning: #a8620a;
+  --color-warning-soft: #fdf0d8;
   --color-danger: #c0392b;
-  --color-danger-soft: #fbe9e7;
-  --color-info: #1f6feb;
-  --color-info-soft: #e7f0fe;
+  --color-danger-soft: #fbe6e1;
+  --color-info: #2f5fa8;
+  --color-info-soft: #e5edf8;
 
   /* Typography. */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Poppins", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "SFMono-Regular", "Menlo", monospace;
-  --fs-xs: 0.75rem;
-  --fs-sm: 0.85rem;
-  --fs-md: 0.95rem;
+  --fs-xs: 0.74rem;
+  --fs-sm: 0.84rem;
+  --fs-md: 0.93rem;
   --fs-lg: 1.15rem;
   --fs-xl: 1.5rem;
   --fs-2xl: 2rem;
@@ -52,17 +75,19 @@
   --sp-6: 32px;
   --sp-8: 48px;
 
-  /* Radii & shadows. */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --shadow-sm: 0 1px 2px rgba(16, 41, 63, 0.06);
-  --shadow-md: 0 4px 12px rgba(16, 41, 63, 0.08);
-  --shadow-lg: 0 12px 32px rgba(16, 41, 63, 0.14);
+  /* Radii & shadows (warm-tinted). */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(70, 45, 10, 0.06);
+  --shadow-md: 0 8px 24px rgba(70, 45, 10, 0.1);
+  --shadow-lg: 0 18px 48px rgba(70, 45, 10, 0.18);
+  --shadow-accent: 0 6px 18px rgba(232, 130, 12, 0.32);
 
   /* Layout. */
-  --topnav-height: 56px;
-  --sidebar-width: 240px;
+  --topnav-height: 60px;
+  --sidebar-width: 248px;
   --sidebar-width-collapsed: 0px;
 }
 
@@ -81,13 +106,21 @@ body {
   font-family: var(--font-sans);
   font-size: var(--fs-md);
   color: var(--color-text);
-  background: var(--color-bg);
+  background-color: var(--color-bg);
+  /* Ambient orange/amber glows plus a faint grid, fixed behind all content. */
+  background-image:
+    radial-gradient(circle at 6% 8%, rgba(232, 130, 12, 0.16), transparent 38%),
+    radial-gradient(circle at 94% 88%, rgba(212, 166, 44, 0.18), transparent 42%),
+    linear-gradient(rgba(60, 40, 10, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(60, 40, 10, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 48px 48px, 48px 48px;
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 a {
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   text-decoration: none;
 }
 
@@ -97,8 +130,10 @@ a:hover {
 
 h1, h2, h3, h4 {
   margin: 0 0 var(--sp-3);
-  color: var(--color-navy-800);
+  color: var(--color-ink-900);
   font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
 }
 
 h1 { font-size: var(--fs-2xl); }
@@ -110,6 +145,11 @@ p { margin: 0 0 var(--sp-3); }
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent-soft);
+  color: var(--color-ink-900);
 }
 
 .visually-hidden {
