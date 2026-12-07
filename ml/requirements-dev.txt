@@ -1,0 +1,5 @@
+# ML development / test dependencies (adds pytest on top of the runtime pins).
+# The test modules also run without pytest via `python -m <package>.test_<name>`
+# (see README); install this to run the whole suite with one command.
+-r requirements.txt
+pytest==8.2.2

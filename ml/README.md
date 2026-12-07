@@ -81,6 +81,16 @@ models, feature list, metrics, training timestamp, dataset version) to
 .venv/bin/python -m models.test_freight_gbm  # run GBM + split tests
 ```
 
+### Run all ML tests
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt   # adds pytest
+.venv/bin/python -m pytest -q                   # all 43 tests
+```
+
+Without pytest, each module also runs on its own (`python -m models.test_baseline`
+etc., as shown above).
+
 > Environment note: the ML layer runs on **Python 3.13** with a numpy-2
 > scientific stack (see `requirements.txt`). Python 3.14 is not supported —
 > stable numpy/scipy/pandas wheels are unavailable for it and mixing builds
