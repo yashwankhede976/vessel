@@ -5,7 +5,7 @@ decision engine) and the changes that followed. Each fix is its own commit with 
 fixed and covered by a regression test; **Mitigated** means risk reduced but not removed; **Open** needs a
 decision or an action outside the code.
 
-Suite status after the changes: backend **649** tests, frontend **40**, ML **43**. `pip-audit` reports no
+Suite status after the changes: backend **654** tests, frontend **40**, ML **43**. `pip-audit` reports no
 known advisories for the pinned runtime packages. Backend line coverage (excluding tests, migrations and management commands) rose from 92% to 95%.
 
 ## Resolved
@@ -41,6 +41,7 @@ known advisories for the pinned runtime packages. Backend line coverage (excludi
 | D33 | Low-coverage modules | `raw_store`, validators, dedup, normalizers, env guard tested | `d496b46` |
 | D34 | Stale README claims | Updated | this change |
 | D36 | OpenAPI warnings | Fixed; `--fail-on-warn` test | `022eb16` |
+| — | Nested serializer errors (e.g. `scenario`) were rendered as raw Python `ErrorDetail(...)` text with no field | Flattened with dotted paths (`scenario.freight_change_pct`) and real codes | this change |
 | D37 | Frontend sent invented numbers to the engines (found during the work) | Dashboard and Chartering use the decision endpoint only | `e646831`, `f473a10` |
 | — | Frontend default dates became invalid once past dates were rejected | Derived from today | `be3f5fd` |
 

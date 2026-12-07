@@ -26,22 +26,35 @@ from rest_framework.views import exception_handler as drf_exception_handler
 logger = logging.getLogger("vessel.api")
 
 
-def _normalize_errors(data: Any) -> list[dict]:
-    """Flatten DRF's error payloads into a list of {code, detail, field}."""
+def _normalize_errors(data: Any, prefix: str | None = None) -> list[dict]:
+    """Flatten DRF's error payloads into a list of {code, detail, field}.
+
+    Errors of nested serializers arrive as nested dicts; they are flattened with
+    a dotted field path (e.g. "scenario.freight_change_pct") instead of being
+    stringified into one opaque message.
+    """
     errors: list[dict] = []
 
     if isinstance(data, dict):
         for field, detail in data.items():
-            if isinstance(detail, (list, tuple)):
+            path = f"{prefix}.{field}" if prefix and field not in ("non_field_errors", "detail") else (
+                prefix if prefix else field
+            )
+            if isinstance(detail, dict):
+                errors.extend(_normalize_errors(detail, path))
+            elif isinstance(detail, (list, tuple)):
                 for item in detail:
-                    errors.append(_error_item(field, item))
+                    if isinstance(item, dict):
+                        errors.extend(_normalize_errors(item, path))
+                    else:
+                        errors.append(_error_item(path, item))
             else:
-                errors.append(_error_item(field, detail))
+                errors.append(_error_item(path, detail))
     elif isinstance(data, (list, tuple)):
         for item in data:
-            errors.append(_error_item(None, item))
+            errors.append(_error_item(prefix, item))
     else:
-        errors.append(_error_item(None, data))
+        errors.append(_error_item(prefix, data))
 
     return errors
 

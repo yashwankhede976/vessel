@@ -105,7 +105,7 @@ All configuration and secrets come from environment variables. Copy `.env.exampl
 
 ## Status
 
-Demo-ready (verified). Test suites currently pass: **backend 649**, **frontend 40**, **ML 43**. `docker compose -f docker/docker-compose.yml up --build` brings up db + backend + frontend and they communicate (backend runs migrations and seeds ports, vessels and routes on startup). See the honest, verified state and known limitations in:
+Demo-ready (verified). Test suites currently pass: **backend 654**, **frontend 40**, **ML 43**. `docker compose -f docker/docker-compose.yml up --build` brings up db + backend + frontend and they communicate (backend runs migrations and seeds ports, vessels and routes on startup). See the honest, verified state and known limitations in:
 
 - [`docs/FINAL_TEST_REPORT.md`](./docs/FINAL_TEST_REPORT.md) — test counts, Docker status, limitations
 - [`docs/SIH_DEMO_CHECKLIST.md`](./docs/SIH_DEMO_CHECKLIST.md) — step-by-step demo
