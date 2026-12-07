@@ -59,6 +59,23 @@ services:
     ports:
       - "8000:8000"
 
+  # Opt-in: refreshes keyless data sources and raises alerts on an interval.
+  #   docker compose -f docker/docker-compose.yml --profile scheduler up
+  scheduler:
+    profiles: ["scheduler"]
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    entrypoint: ["python", "manage.py", "run_scheduler"]
+    environment:
+      DJANGO_ENV: ${DJANGO_ENV:-development}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      DATABASE_URL: ${DATABASE_URL:-postgres://vessel:changeme@db:5432/vessel}
+      CACHE_URL: ${CACHE_URL:-filecache:///tmp/vessel-cache}
+    depends_on:
+      backend:
+        condition: service_started
+
   frontend:
     build:
       context: ..
