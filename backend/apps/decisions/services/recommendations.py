@@ -32,7 +32,7 @@ from typing import Optional
 from django.db.models import Max
 
 from apps.catalog.models import Port, Route, Vessel
-from apps.catalog.services.service import evaluate_compatibility
+from apps.catalog.services.service import evaluate_compatibility, resolve_limits
 from apps.catalog.services.compatibility import Status as CompatStatus
 from apps.operations.models import FreightForecast, MarineObservation
 from apps.operations.services.congestion_service import score_port_congestion
@@ -59,6 +59,11 @@ WEATHER_RISK = {
 }
 
 DEFAULT_CURRENCY = "USD"
+
+# Share of a vessel's deadweight that can be cargo (the rest is bunkers, stores,
+# ballast water and crew). A parcel above DWT x this fraction cannot be lifted in
+# one voyage; the optimizer handles multi-voyage programmes.
+CARGO_PAYLOAD_FRACTION = Decimal("0.95")
 
 
 class RecommendationError(ValueError):
@@ -254,6 +259,7 @@ def _evaluate_candidate(
     route: Optional[Route],
     congestion_score: Optional[float],
     weather_risk: Optional[float],
+    limits: Optional[dict] = None,
 ):
     """Run the engines for one vessel. Returns either a CandidateRecommendation
     or an ExcludedVessel (when compatibility is a hard INCOMPATIBLE)."""
@@ -272,6 +278,22 @@ def _evaluate_candidate(
                 reason="; ".join(compat.reasons) or "Incompatible with destination.",
                 compatibility=compat_dict,
             )
+    # --- 1b. Single-lift capacity: the parcel must fit in the vessel ---
+    payload = (vessel.dwt or Decimal("0")) * CARGO_PAYLOAD_FRACTION
+    if req.cargo_tonnes > payload:
+        return ExcludedVessel(
+            vessel_id=vessel.pk,
+            vessel_name=vessel.name,
+            imo=vessel.imo,
+            vessel_type=vessel.vessel_type,
+            reason=(
+                f"Cargo {req.cargo_tonnes:,.0f} t exceeds the vessel's usable "
+                f"payload {payload:,.0f} t ({CARGO_PAYLOAD_FRACTION:.0%} of DWT "
+                f"{vessel.dwt:,.0f} t); it cannot be lifted in one voyage."
+            ),
+            compatibility=compat_dict,
+        )
+
     port_compatible = (
         None if compat is None
         else compat.status in (CompatStatus.COMPATIBLE, CompatStatus.CONDITIONAL)
@@ -334,11 +356,11 @@ def _evaluate_candidate(
     suit_input = SuitabilityInput(
         port_compatible=port_compatible,
         vessel_draft=_f(vessel.draft),
-        max_draft=_compat_limit(compat, "draft"),
+        max_draft=_f((limits or {}).get("draft")),
         vessel_loa=_f(vessel.loa),
-        max_loa=_compat_limit(compat, "loa"),
+        max_loa=_f((limits or {}).get("loa")),
         vessel_beam=_f(vessel.beam),
-        max_beam=_compat_limit(compat, "beam"),
+        max_beam=_f((limits or {}).get("beam")),
         vessel_dwt=_f(vessel.dwt),
         required_tonnes=float(req.cargo_tonnes),
         estimated_freight_per_tonne=freight_per_tonne,
@@ -374,15 +396,6 @@ def _evaluate_candidate(
         suitability=suitability.to_dict(),
         voyage_economics=voyage_dict,
     )
-
-
-def _compat_limit(compat, dimension: str) -> Optional[float]:
-    """Best-effort extraction of the berth/port limit the compatibility engine
-    used, so suitability's dimension factors align with compatibility. The
-    compatibility result doesn't expose the numeric limit, so we return None
-    (dimension factor excluded) unless a hard fail already excluded the vessel.
-    This keeps suitability honest rather than fabricating a limit."""
-    return None
 
 
 def recommend_vessels(
@@ -430,6 +443,8 @@ def recommend_vessels(
             congestion_score = None
         weather_risk = _weather_risk_for_port(port)
 
+    limits = resolve_limits(port) if port is not None else {}
+
     if vessels is None:
         vessels = Vessel.objects.all()
 
@@ -443,11 +458,18 @@ def recommend_vessels(
             route=route,
             congestion_score=congestion_score,
             weather_risk=weather_risk,
+            limits=limits,
         )
         if isinstance(outcome, ExcludedVessel):
             excluded.append(outcome)
         else:
             ranked.append(outcome)
+
+    if not ranked and any("cannot be lifted in one voyage" in e.reason for e in excluded):
+        notes.append(
+            f"No candidate vessel can lift {req.cargo_tonnes:,.0f} t in a single "
+            "voyage; use the multi-voyage optimizer for a split programme."
+        )
 
     # Rank vessels by suitability (desc); tie-break by name for determinism.
     ranked.sort(key=lambda c: (-c.suitability_score, c.vessel_name))

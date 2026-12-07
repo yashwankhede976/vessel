@@ -41,6 +41,23 @@ def _positive_or_none(value: Optional[Decimal]) -> Optional[Decimal]:
     return value if value > 0 else None
 
 
+def resolve_limits(port: Port, berth: Optional[Berth] = None) -> dict[str, Optional[Decimal]]:
+    """Numeric port/berth limits the compatibility engine evaluates against.
+
+    Returns {"draft", "loa", "beam", "dwt"} (metres / tonnes); a value is None
+    when the limit is unknown. Uses the same precedence as build_input (berth
+    first, then port metadata) so callers such as vessel suitability grade
+    headroom against exactly the limits compatibility enforced.
+    """
+    inp = build_input(Vessel(), port, berth)
+    return {
+        "draft": inp.max_draft,
+        "loa": inp.max_loa,
+        "beam": inp.max_beam,
+        "dwt": inp.max_dwt,
+    }
+
+
 def build_input(
     vessel: Vessel,
     port: Port,

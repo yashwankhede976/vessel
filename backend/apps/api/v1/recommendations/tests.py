@@ -238,3 +238,55 @@ class VesselRecommendationApiTests(APITestCase):
         s1 = [(c["imo"], c["suitability_score"]) for c in r1["ranked_vessels"]]
         s2 = [(c["imo"], c["suitability_score"]) for c in r2["ranked_vessels"]]
         self.assertEqual(s1, s2)
+
+
+class VesselCapacityAndLimitsTests(APITestCase):
+    """D13: a parcel larger than the vessel can lift must exclude it.
+    D23: suitability is graded against the real port limits, not skipped."""
+
+    setUpTestData = VesselRecommendationApiTests.__dict__["setUpTestData"]
+    _url = VesselRecommendationApiTests._url
+    _body = VesselRecommendationApiTests._body
+
+    def _names(self, items):
+        return {v["vessel_name"] for v in items}
+
+    def test_vessels_too_small_for_the_parcel_are_excluded_with_a_reason(self):
+        # Supra Fit: DWT 58,000 -> usable payload 55,100 t. A 70,000 t parcel
+        # cannot be lifted by it, but Pana Fit (82,000 -> 77,900 t) can.
+        resp = self.client.post(self._url(), self._body(cargo_tonnes="70000"), format="json")
+        data = resp.json()["data"]
+        self.assertNotIn("Supra Fit", self._names(data["ranked_vessels"]))
+        self.assertIn("Pana Fit", self._names(data["ranked_vessels"]))
+        excluded = {e["vessel_name"]: e for e in data["excluded_vessels"]}
+        self.assertIn("Supra Fit", excluded)
+        self.assertIn("cannot be lifted in one voyage", excluded["Supra Fit"]["reason"])
+
+    def test_payload_boundary_is_95_percent_of_dwt(self):
+        # Pana Fit payload = 82,000 x 0.95 = 77,900 t.
+        ok = self.client.post(self._url(), self._body(cargo_tonnes="77900"), format="json")
+        self.assertIn("Pana Fit", self._names(ok.json()["data"]["ranked_vessels"]))
+        over = self.client.post(self._url(), self._body(cargo_tonnes="77901"), format="json")
+        self.assertNotIn("Pana Fit", self._names(over.json()["data"]["ranked_vessels"]))
+
+    def test_huge_parcel_leaves_no_candidate_and_points_to_the_optimizer(self):
+        resp = self.client.post(self._url(), self._body(cargo_tonnes="9000000"), format="json")
+        data = resp.json()["data"]
+        self.assertEqual(data["ranked_vessels"], [])
+        self.assertTrue(any("multi-voyage optimizer" in n for n in data["notes"]))
+
+    def test_suitability_uses_the_documented_port_limits(self):
+        # setUp documents max_draft_m = 16.0 on Paradip; the draft factor must be
+        # scored against it instead of being dropped as 'no limit'.
+        resp = self.client.post(self._url(), self._body(), format="json")
+        cand = resp.json()["data"]["ranked_vessels"][0]
+        factors = {f["factor"]: f for f in cand["suitability"]["factors"]}
+        self.assertTrue(factors["draft_suitability"]["available"])
+        self.assertNotIn("draft_suitability", cand["suitability"]["missing_factors"])
+
+    def test_resolve_limits_reads_port_metadata(self):
+        from apps.catalog.services.service import resolve_limits
+
+        limits = resolve_limits(self.port)
+        self.assertEqual(limits["draft"], Decimal("16.0"))
+        self.assertIsNone(limits["loa"])  # not documented -> stays unknown
