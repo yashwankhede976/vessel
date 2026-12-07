@@ -37,9 +37,11 @@ IS_PRODUCTION = DJANGO_ENV == "production"
 # A weak dev-only fallback is used OUTSIDE production; production must set a real
 # value (enforced by validate_production_settings() below).
 DEV_INSECURE_SECRET_KEY = "dev-insecure-change-me"
-SECRET_KEY = env(
-    "SECRET_KEY",
-    default=env("DJANGO_SECRET_KEY", default=DEV_INSECURE_SECRET_KEY),
+# An empty value (e.g. compose passing `${DJANGO_SECRET_KEY:-}`) counts as unset.
+SECRET_KEY = (
+    env("SECRET_KEY", default="")
+    or env("DJANGO_SECRET_KEY", default="")
+    or DEV_INSECURE_SECRET_KEY
 )
 
 # DEBUG is the canonical name; DJANGO_DEBUG accepted for compatibility.
@@ -76,7 +78,15 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
+    # DRF API views are CSRF-exempt (no cookie auth); this protects any plain
+    # Django view added later.
+    "django.middleware.csrf.CsrfViewMiddleware",
+    # Refuse to be framed (clickjacking). X_FRAME_OPTIONS below sets the value.
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
 
 ROOT_URLCONF = "config.urls"
 

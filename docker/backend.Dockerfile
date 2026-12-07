@@ -20,6 +20,13 @@ COPY backend/ ./
 COPY docker/backend-entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
+# Run as an unprivileged user: a compromised worker must not be root in the
+# container.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app \
+    && chown -R app:app /app
+USER app
+
 EXPOSE 8000
 
 # Run migrations + seed, then start the WSGI app.

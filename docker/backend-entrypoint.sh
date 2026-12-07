@@ -4,6 +4,17 @@
 # idempotent; a failure there is non-fatal (the app still starts).
 set -e
 
+# Never run with the well-known development secret. If the operator did not
+# supply one, generate an ephemeral key for this container (signatures/sessions
+# reset on restart). Production still requires an explicit key: settings refuse
+# to start in DJANGO_ENV=production without one.
+if [ -z "${SECRET_KEY:-}" ] && [ -z "${DJANGO_SECRET_KEY:-}" ]; then
+  SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+  export SECRET_KEY
+  echo "[entrypoint] no SECRET_KEY provided: generated an ephemeral key for this container"
+fi
+
+
 echo "[entrypoint] applying database migrations..."
 python manage.py migrate --noinput
 

@@ -15,8 +15,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-vessel}
       POSTGRES_USER: ${POSTGRES_USER:-vessel}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    # Bound to loopback: the database is for the backend container (and local
+    # tooling), not for other machines on the network.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -31,7 +33,7 @@ services:
       dockerfile: docker/backend.Dockerfile
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-change-me}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
       DATABASE_URL: ${DATABASE_URL:-postgres://vessel:changeme@db:5432/vessel}
