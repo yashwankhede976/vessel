@@ -290,11 +290,12 @@ def _horizon_rows(rows: list) -> dict:
 
 
 def _current_rate(route, vessel_type: str):
-    """Latest REAL observed USD rate for the lane (<= OBSERVATION_MAX_AGE_DAYS old).
+    """Latest observed USD rate for the lane (<= OBSERVATION_MAX_AGE_DAYS old).
 
-    Returns (rate, source) or (None, None)."""
+    Returns (rate, source_label, raw_source) or (None, None, None); raw_source is
+    the stored provenance string so callers can recognise synthetic demo rows."""
     if route is None:
-        return None, None
+        return None, None, None
     cutoff = timezone.now().date() - timedelta(days=OBSERVATION_MAX_AGE_DAYS)
     base = FreightObservation.objects.filter(
         route=route, currency="USD", observed_on__gte=cutoff
@@ -302,8 +303,16 @@ def _current_rate(route, vessel_type: str):
     for qs in ([base.filter(vessel_type=vessel_type)] if vessel_type else []) + [base]:
         obs = qs.order_by("-observed_on").first()
         if obs is not None:
-            return obs.rate_per_tonne, f"FreightObservation:{obs.rate_type}"
-    return None, None
+            return obs.rate_per_tonne, f"FreightObservation:{obs.rate_type}", obs.source
+    return None, None, None
+
+
+SYNTHETIC_PREFIXES = ("synthetic", "demo")
+
+
+def _is_synthetic(label: Optional[str]) -> bool:
+    """True for provenance/model labels written by the demo-data generator."""
+    return bool(label) and str(label).strip().lower().startswith(SYNTHETIC_PREFIXES)
 
 
 def _band_volatility(low, mid, high) -> Optional[float]:
@@ -410,9 +419,13 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
     high = (first.upper_bound if first.upper_bound is not None else mid) if first else None
 
     # "Current" market rate: a recent REAL observation, else the nearest forecast.
-    current, current_source = _current_rate(route, vessel_type)
+    current, current_source, current_raw_source = _current_rate(route, vessel_type)
     if current is None and mid is not None:
         current, current_source = mid, "forecast_nearest"
+    # Demo rows are labelled at the source; never let them pass as market data.
+    uses_synthetic = _is_synthetic(current_raw_source) or (
+        first is not None and _is_synthetic(first.model_name)
+    )
     uses_default_rate = current is None
     base_rate = DEFAULT_SPOT_RATE if uses_default_rate else current
     if uses_default_rate:
@@ -607,6 +620,11 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
             "Freight is a planning default (no stored observation or forecast): the "
             "result is not specific to this lane."
         )
+    if uses_synthetic:
+        negatives.append(
+            "Freight inputs are SYNTHETIC demo data, not market data: do not treat "
+            "this recommendation as a market view."
+        )
     if freight_volatility is None:
         negatives.append("Freight volatility is unknown (no forecast band) and was excluded.")
 
@@ -617,6 +635,7 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
         "forecast_confidence_known": any(c is not None for c in confidences.values()),
         "freight_volatility_source": "forecast_band" if freight_volatility is not None else None,
         "uses_planning_defaults": uses_default_rate,
+        "uses_synthetic_data": uses_synthetic,
         "lane_specific": route is not None and not uses_default_rate,
         "unknown_risk_factors": risk.get("unknown_factors", []),
     }
