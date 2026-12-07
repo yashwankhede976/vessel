@@ -78,11 +78,19 @@ export default function CharteringPage() {
         laycan_start: form.laycan_start || defaults.laycan_start,
         laycan_end: form.laycan_end || defaults.laycan_end,
       });
-      const stratReq = api.analytics.spotVsContract({
-        spot_freight_per_tonne: "22",
-        cargo_tonnes: form.cargo_tonnes,
-        freight_volatility: 0.5,
-      });
+      // Timing and contract come from the unified decision endpoint, which uses
+      // stored freight data (never hard-coded rates). If the lane is unknown the
+      // call is rejected and those panels simply stay empty.
+      const decisionReq = api.decision
+        .evaluate({
+          commodity: form.commodity,
+          cargo_quantity: form.cargo_tonnes,
+          origin: form.origin,
+          destination: form.destination,
+          laycan_start: form.laycan_start || defaults.laycan_start,
+          laycan_end: form.laycan_end || defaults.laycan_end,
+        })
+        .catch(() => null);
       const altReq = api.analytics
         .alternativePort({
           origin: form.origin,
@@ -92,25 +100,11 @@ export default function CharteringPage() {
         })
         .catch(() => null);
 
-      const [recRes, stratRes, altRes] = await Promise.all([recReq, stratReq, altReq]);
+      const [recRes, decision, altRes] = await Promise.all([recReq, decisionReq, altReq]);
       setRec(recRes);
-      setStrategy(stratRes);
+      setStrategy(decision?.recommended_contract ?? null);
+      setFixWait(decision?.timing ? { ...decision.timing, effective_confidence: decision.confidence } : null);
       setAltPort(altRes);
-
-      // Fix/wait uses the strategy's expected cost context; a light default set
-      // of forecast inputs illustrates the timing call.
-      const fw = await api.analytics.fixWait({
-        current_rate: "22",
-        forecast_7d: "21.5",
-        forecast_14d: "21",
-        confidence_7d: 0.75,
-        confidence_14d: 0.7,
-        days_to_deadline: 30,
-        congestion_score: recRes.ranked_vessels[0]?.risk
-          ? (recRes.ranked_vessels[0].risk as { congestion_score?: number }).congestion_score ?? null
-          : null,
-      });
-      setFixWait(fw);
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError("network", "Unexpected error."));
     } finally {

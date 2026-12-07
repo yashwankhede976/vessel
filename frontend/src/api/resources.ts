@@ -433,6 +433,10 @@ export interface SpotVsContractResult {
   reason: string;
   options: StrategyOption[];
   currency: string;
+  /** Market move the comparison assumed (0 = no forecast, rates assumed flat). */
+  assumed_market_move?: number;
+  /** True when the caller/forecast supplied the move (false = flat default). */
+  market_move_supplied?: boolean;
 }
 export interface PortfolioAllocation {
   strategy: string;
@@ -712,6 +716,11 @@ export interface DecisionResult {
     lane: Record<string, unknown>;
     band: { low: string | null; mid: string | null; high: string | null };
     working_rate: string | null;
+    /** Latest REAL observed rate, else the nearest forecast; null if neither. */
+    current_rate?: string | null;
+    current_rate_source?: string;
+    /** Stored forecast rate per horizon ("7d" | "14d" | "30d"). */
+    horizons?: Record<string, string>;
     source: string;
     freight_model: string | null;
     freight_model_version: string | null;
@@ -733,6 +742,26 @@ export interface DecisionResult {
   excluded_vessels: ExcludedVessel[];
   explainability: DecisionExplainability;
   notes: string[];
+  /** Which voyage-cost components were supplied and which were not. */
+  total_landed_cost_basis?: CostBasis | null;
+  /** Which inputs came from stored data vs documented defaults. */
+  data_quality?: DecisionDataQuality;
+}
+export interface CostBasis {
+  scope: string;
+  included: string[];
+  not_provided: string[];
+  complete: boolean;
+}
+export interface DecisionDataQuality {
+  freight_source: string;
+  current_rate_source: string;
+  forecast_horizons: string[];
+  forecast_confidence_known: boolean;
+  freight_volatility_source: string | null;
+  uses_planning_defaults: boolean;
+  lane_specific: boolean;
+  unknown_risk_factors: string[];
 }
 
 // ===========================================================================

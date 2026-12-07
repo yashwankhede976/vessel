@@ -16,20 +16,18 @@ vi.mock("../../api", async () => {
     api: {
       analytics: {
         recommendVessels: vi.fn(),
-        spotVsContract: vi.fn(),
         alternativePort: vi.fn(),
-        fixWait: vi.fn(),
       },
+      decision: { evaluate: vi.fn() },
     },
   };
 });
 
 const a = api.analytics as unknown as {
   recommendVessels: ReturnType<typeof vi.fn>;
-  spotVsContract: ReturnType<typeof vi.fn>;
   alternativePort: ReturnType<typeof vi.fn>;
-  fixWait: ReturnType<typeof vi.fn>;
 };
+const d = api.decision as unknown as { evaluate: ReturnType<typeof vi.fn> };
 
 const recResult: VesselRecommendationResult = {
   request: {}, route_resolved: true,
@@ -57,19 +55,28 @@ const stratResult: SpotVsContractResult = {
   currency: "USD",
 };
 
+// Timing and contract now come from the unified decision endpoint (stored data),
+// not from hard-coded engine inputs.
+const decisionResult = {
+  recommended_contract: stratResult,
+  timing: {
+    decision: "FIX_NOW", expected_move_pct: -0.02, effective_confidence: 0.5,
+    drivers: {}, reason: "Rates stable.",
+  },
+  confidence: 0.72,
+};
+
 describe("CharteringPage", () => {
   beforeEach(() => {
     a.recommendVessels.mockReset();
-    a.spotVsContract.mockReset();
     a.alternativePort.mockReset();
-    a.fixWait.mockReset();
+    d.evaluate.mockReset();
   });
 
   it("runs the workflow and shows the decision card, ranking, and strategy", async () => {
     a.recommendVessels.mockResolvedValue(recResult);
-    a.spotVsContract.mockResolvedValue(stratResult);
     a.alternativePort.mockResolvedValue(null);
-    a.fixWait.mockResolvedValue({ decision: "FIX_NOW", expected_move_pct: -0.02, effective_confidence: 0.72, drivers: {}, reason: "Rates stable." });
+    d.evaluate.mockResolvedValue(decisionResult);
 
     renderWithRouter(<CharteringPage />);
     await userEvent.click(screen.getByRole("button", { name: /Get recommendation/i }));
@@ -86,12 +93,47 @@ describe("CharteringPage", () => {
 
   it("shows an error state when the recommendation call fails", async () => {
     a.recommendVessels.mockRejectedValue(new ApiError("http", "Bad request.", { status: 400 }));
-    a.spotVsContract.mockResolvedValue(stratResult);
     a.alternativePort.mockResolvedValue(null);
+    d.evaluate.mockResolvedValue(decisionResult);
 
     renderWithRouter(<CharteringPage />);
     await userEvent.click(screen.getByRole("button", { name: /Get recommendation/i }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
     expect(screen.getByText(/Bad request/i)).toBeInTheDocument();
+  });
+
+  it("never sends hard-coded rates: the decision request carries the user's inputs and a future laycan", async () => {
+    a.recommendVessels.mockResolvedValue(recResult);
+    a.alternativePort.mockResolvedValue(null);
+    d.evaluate.mockResolvedValue(decisionResult);
+    renderWithRouter(<CharteringPage />);
+    await userEvent.click(screen.getByRole("button", { name: /Get recommendation/i }));
+    await waitFor(() => expect(d.evaluate).toHaveBeenCalled());
+    const body = d.evaluate.mock.calls[0][0];
+    expect(body).toMatchObject({ origin: expect.any(String), destination: expect.any(String) });
+    expect(JSON.stringify(body)).not.toMatch(/21\.5|forecast_7d|confidence_7d/);
+    // Default laycan is derived from today, never a fixed past date.
+    const today = new Date().toISOString().slice(0, 10);
+    expect(body.laycan_start > today).toBe(true);
+  });
+
+  it("shows the decision's own confidence, not the engine's neutral 0.5", async () => {
+    a.recommendVessels.mockResolvedValue(recResult);
+    a.alternativePort.mockResolvedValue(null);
+    d.evaluate.mockResolvedValue({ ...decisionResult, confidence: null });
+    renderWithRouter(<CharteringPage />);
+    await userEvent.click(screen.getByRole("button", { name: /Get recommendation/i }));
+    await waitFor(() => expect(screen.getByText("FIX NOW")).toBeInTheDocument());
+    expect(screen.queryByText("50%")).not.toBeInTheDocument();
+  });
+
+  it("degrades gracefully when the decision endpoint rejects the lane", async () => {
+    a.recommendVessels.mockResolvedValue(recResult);
+    a.alternativePort.mockResolvedValue(null);
+    d.evaluate.mockRejectedValue(new ApiError("http", "Unknown origin.", { status: 400 }));
+    renderWithRouter(<CharteringPage />);
+    await userEvent.click(screen.getByRole("button", { name: /Get recommendation/i }));
+    await waitFor(() => expect(screen.getByText("Cape One")).toBeInTheDocument());
+    expect(screen.getByText("REVIEW")).toBeInTheDocument(); // no timing call available
   });
 });
