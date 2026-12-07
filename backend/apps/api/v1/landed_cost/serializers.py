@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.api.fields import CurrencyCodeField
+
 COMPONENT_FIELDS = [
     "commodity_cost", "freight_cost", "bunker_cost", "port_charges",
     "handling_cost", "demurrage_cost", "insurance_other_cost",
@@ -15,7 +17,7 @@ class CostComponentSerializer(serializers.Serializer):
     amount = serializers.DecimalField(
         max_digits=16, decimal_places=2, min_value=Decimal("0"), allow_null=True
     )
-    currency = serializers.CharField(required=False, default="USD")
+    currency = CurrencyCodeField(required=False, default="USD")
 
 
 class LandedCostRequestSerializer(serializers.Serializer):
@@ -35,7 +37,7 @@ class LandedCostRequestSerializer(serializers.Serializer):
     demurrage_cost = CostComponentSerializer(required=False)
     insurance_other_cost = CostComponentSerializer(required=False)
 
-    target_currency = serializers.CharField(required=False, default="USD")
+    target_currency = CurrencyCodeField(required=False, default="USD")
     # FX rates: {source_currency: rate_to_target}. Missing rate for a non-target
     # currency is an error in the engine (rates are never assumed).
     fx_rates = serializers.DictField(

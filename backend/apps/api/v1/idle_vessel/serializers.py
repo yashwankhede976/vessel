@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
-from apps.api.fields import BoundedIntegerField
+from apps.api.fields import BoundedIntegerField, UsdOnlyCurrencyField
 
 
 class EmploymentOpportunitySerializer(serializers.Serializer):
@@ -39,7 +39,7 @@ class IdleVesselRequestSerializer(serializers.Serializer):
 
     vessel_id = BoundedIntegerField(required=True)
     opportunities = EmploymentOpportunitySerializer(many=True)
-    currency = serializers.CharField(required=False, default="USD")
+    currency = UsdOnlyCurrencyField()
 
     def validate_opportunities(self, value):
         if not value:

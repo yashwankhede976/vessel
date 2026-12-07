@@ -6,15 +6,21 @@ automatic exclusion of incompatible vessels, ranking order (suitability desc),
 vessel-type roll-up, input validation, graceful missing-route handling, and the
 consistent response envelope.
 """
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
 
 from django.urls import reverse
 from rest_framework import status
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.catalog.models import Origin, Port, Route, Vessel
 from apps.operations.models import FreightForecast
+
+
+def _day(offset: int) -> str:
+    """ISO date `offset` days from today (tests must not depend on the calendar)."""
+    return (timezone.localdate() + timedelta(days=offset)).isoformat()
 
 
 class VesselRecommendationApiTests(APITestCase):
@@ -88,8 +94,8 @@ class VesselRecommendationApiTests(APITestCase):
             "destination": "Paradip",
             "cargo_tonnes": "55000",
             "commodity": "Coal",
-            "laycan_start": "2026-10-01",
-            "laycan_end": "2026-10-10",
+            "laycan_start": _day(20),
+            "laycan_end": _day(30),
             "bunker_price_per_tonne": "600",
         }
         body.update(overrides)
@@ -204,7 +210,7 @@ class VesselRecommendationApiTests(APITestCase):
     def test_bad_laycan_returns_400(self):
         resp = self.client.post(
             self._url(),
-            self._body(laycan_start="2026-10-10", laycan_end="2026-10-01"),
+            self._body(laycan_start=_day(30), laycan_end=_day(20)),
             format="json",
         )
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)

@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
-from apps.api.fields import FiniteFloatField
+from apps.api.fields import CurrencyCodeField, FiniteFloatField
 
 
 class SpotVsContractRequestSerializer(serializers.Serializer):
@@ -28,7 +28,7 @@ class SpotVsContractRequestSerializer(serializers.Serializer):
     congestion_score = FiniteFloatField(
         required=False, min_value=0.0, max_value=100.0, allow_null=True
     )
-    currency = serializers.CharField(required=False, default="USD")
+    currency = CurrencyCodeField(required=False, default="USD")
 
 
 class ContractPortfolioRequestSerializer(serializers.Serializer):
@@ -46,4 +46,4 @@ class ContractPortfolioRequestSerializer(serializers.Serializer):
     freight_volatility = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
-    currency = serializers.CharField(required=False, default="USD")
+    currency = CurrencyCodeField(required=False, default="USD")

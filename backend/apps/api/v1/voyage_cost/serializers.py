@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.api.fields import CurrencyCodeField
+
 
 class VoyageCostRequestSerializer(serializers.Serializer):
     """Inputs for the voyage economics engine. Optional cost components default
@@ -59,4 +61,4 @@ class VoyageCostRequestSerializer(serializers.Serializer):
         max_digits=16, decimal_places=2, min_value=Decimal("0"),
         required=False, allow_null=True,
     )
-    currency = serializers.CharField(required=False, default="USD")
+    currency = CurrencyCodeField(required=False, default="USD")

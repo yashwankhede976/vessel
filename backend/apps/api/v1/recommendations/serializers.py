@@ -3,6 +3,13 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.api.validators import validate_laycan_window
+from apps.api.fields import UsdOnlyCurrencyField
+
+
+MAX_NAME_LEN = 120
+MAX_CARGO_TONNES = Decimal("10000000")
+
 
 class VesselRecommendationRequestSerializer(serializers.Serializer):
     """Validates the body of POST /recommendations/vessels/.
@@ -11,17 +18,18 @@ class VesselRecommendationRequestSerializer(serializers.Serializer):
     of what, and the delivery (laycan) window.
     """
 
-    origin = serializers.CharField(required=True)
-    destination = serializers.CharField(required=True)
+    origin = serializers.CharField(required=True, max_length=MAX_NAME_LEN)
+    destination = serializers.CharField(required=True, max_length=MAX_NAME_LEN)
     cargo_tonnes = serializers.DecimalField(
-        max_digits=12, decimal_places=2, min_value=Decimal("1"), required=True
+        max_digits=12, decimal_places=2, min_value=Decimal("1"),
+        max_value=MAX_CARGO_TONNES, required=True
     )
-    commodity = serializers.CharField(required=True)
+    commodity = serializers.CharField(required=True, max_length=MAX_NAME_LEN)
     laycan_start = serializers.DateField(required=True)
     laycan_end = serializers.DateField(required=True)
 
     # Optional overrides.
-    currency = serializers.CharField(required=False, default="USD")
+    currency = UsdOnlyCurrencyField()
     bunker_price_per_tonne = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("0"),
         required=False, allow_null=True,
@@ -30,8 +38,4 @@ class VesselRecommendationRequestSerializer(serializers.Serializer):
     only_available = serializers.BooleanField(required=False, default=True)
 
     def validate(self, attrs):
-        if attrs["laycan_end"] < attrs["laycan_start"]:
-            raise serializers.ValidationError(
-                {"laycan_end": "laycan_end cannot be before laycan_start."}
-            )
-        return attrs
+        return validate_laycan_window(attrs)

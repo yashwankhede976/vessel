@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
-from apps.api.fields import BoundedIntegerField, FiniteFloatField
+from apps.api.fields import BoundedIntegerField, FiniteFloatField, UsdOnlyCurrencyField
 
 
 class CandidateVoyageSerializer(serializers.Serializer):
@@ -35,7 +35,7 @@ class OptimizationRequestSerializer(serializers.Serializer):
         max_digits=5, decimal_places=2, min_value=Decimal("0"),
         max_value=Decimal("100"), required=False, default=Decimal("0"),
     )
-    currency = serializers.CharField(required=False, default="USD")
+    currency = UsdOnlyCurrencyField()
     destination_capacity = serializers.DictField(
         child=FiniteFloatField(), required=False
     )

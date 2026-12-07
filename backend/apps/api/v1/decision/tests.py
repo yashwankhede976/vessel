@@ -16,6 +16,11 @@ from apps.catalog.models import Origin, Port, Route, Vessel
 from apps.operations.models import FreightForecast
 
 
+def _day(offset: int) -> str:
+    """ISO date `offset` days from today (tests must not depend on the calendar)."""
+    return (timezone.localdate() + timedelta(days=offset)).isoformat()
+
+
 class DecisionApiTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -56,8 +61,8 @@ class DecisionApiTests(APITestCase):
         body = {
             "commodity": "Coal", "cargo_quantity": "75000",
             "origin": "Australia", "destination": "Paradip",
-            "laycan_start": "2026-10-01", "laycan_end": "2026-10-15",
-            "required_arrival": "2026-10-20",
+            "laycan_start": _day(20), "laycan_end": _day(30),
+            "required_arrival": _day(40),
         }
         body.update(over)
         return body
@@ -112,7 +117,7 @@ class DecisionApiTests(APITestCase):
 
     def test_bad_laycan_returns_400(self):
         resp = self.client.post(
-            self._url(), self._body(laycan_start="2026-10-15", laycan_end="2026-10-01"),
+            self._url(), self._body(laycan_start=_day(30), laycan_end=_day(20)),
             format="json",
         )
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
@@ -211,3 +216,74 @@ class DecisionEngineErrorTranslationTests(APITestCase):
             de._positive_rate(Decimal("0"))
         self.assertEqual(de._positive_rate(None), de.DEFAULT_SPOT_RATE)
         self.assertEqual(de._positive_rate(Decimal("5")), Decimal("5"))
+
+
+class DecisionRequestValidationTests(APITestCase):
+    """Dates, free text and currency are validated at the boundary (D16/D20/D22)."""
+
+    setUpTestData = DecisionApiTests.__dict__["setUpTestData"]
+    _url = DecisionApiTests._url
+    _body = DecisionApiTests._body
+
+    def _assert_400_field(self, resp, field):
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content[:300])
+        self.assertTrue(
+            any(e.get("field") == field for e in resp.json()["errors"]),
+            resp.json()["errors"],
+        )
+
+    def test_past_laycan_is_rejected(self):
+        resp = self.client.post(
+            self._url(), self._body(laycan_start="2020-01-01", laycan_end="2020-01-10"),
+            format="json",
+        )
+        self._assert_400_field(resp, "laycan_end")
+
+    def test_laycan_may_already_be_open_if_it_has_not_closed(self):
+        resp = self.client.post(
+            self._url(), self._body(laycan_start=_day(-3), laycan_end=_day(5)), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+    def test_overlong_laycan_window_is_rejected(self):
+        resp = self.client.post(
+            self._url(), self._body(laycan_start=_day(1), laycan_end=_day(400)), format="json"
+        )
+        self._assert_400_field(resp, "laycan_end")
+
+    def test_laycan_too_far_ahead_is_rejected(self):
+        resp = self.client.post(
+            self._url(), self._body(laycan_start=_day(900), laycan_end=_day(910),
+                                    required_arrival=_day(920)), format="json"
+        )
+        self._assert_400_field(resp, "laycan_start")
+
+    def test_arrival_before_laycan_start_is_rejected(self):
+        resp = self.client.post(
+            self._url(), self._body(required_arrival=_day(1)), format="json"
+        )
+        self._assert_400_field(resp, "required_arrival")
+
+    def test_overlong_text_is_rejected(self):
+        for field in ("commodity", "origin", "destination"):
+            with self.subTest(field=field):
+                resp = self.client.post(
+                    self._url(), self._body(**{field: "A" * 5000}), format="json"
+                )
+                self._assert_400_field(resp, field)
+
+    def test_absurd_cargo_quantity_is_rejected(self):
+        resp = self.client.post(
+            self._url(), self._body(cargo_quantity="9999999999.99"), format="json"
+        )
+        self._assert_400_field(resp, "cargo_quantity")
+
+    def test_non_usd_currency_is_rejected_not_relabelled(self):
+        for cur in ("INR", "EUR", "ZZZZZZZZZZZZZZZZ"):
+            with self.subTest(currency=cur):
+                resp = self.client.post(self._url(), self._body(currency=cur), format="json")
+                self._assert_400_field(resp, "currency")
+
+    def test_usd_currency_is_accepted_case_insensitively(self):
+        resp = self.client.post(self._url(), self._body(currency="usd"), format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)

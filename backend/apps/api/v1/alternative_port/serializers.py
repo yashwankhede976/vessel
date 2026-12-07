@@ -2,7 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
-from apps.api.fields import BoundedIntegerField
+from apps.api.fields import BoundedIntegerField, UsdOnlyCurrencyField
 
 
 class AlternativePortRequestSerializer(serializers.Serializer):
@@ -23,4 +23,4 @@ class AlternativePortRequestSerializer(serializers.Serializer):
         max_digits=12, decimal_places=2, min_value=Decimal("0"),
         required=False, allow_null=True,
     )
-    currency = serializers.CharField(required=False, default="USD")
+    currency = UsdOnlyCurrencyField()
