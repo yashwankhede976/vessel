@@ -7,6 +7,7 @@ import { api, ApiError } from "../api";
 import type { DecisionResult } from "../api";
 import { formatMoney, humanize } from "../lib/format";
 import "./DecisionPage.css";
+import { defaultLaycan } from "../lib/dates";
 
 /**
  * The unified Decision page. One requirement form → POST /decision/, which
@@ -61,13 +62,14 @@ export default function DecisionPage() {
       if (form.freight_change_pct !== "") scenario.freight_change_pct = Number(form.freight_change_pct);
       if (form.congestion_score !== "") scenario.congestion_score = Number(form.congestion_score);
       if (form.vessel_availability !== "") scenario.vessel_availability = Number(form.vessel_availability);
+      const defaults = defaultLaycan();
       const res = await api.decision.evaluate({
         commodity: form.commodity,
         cargo_quantity: form.cargo_quantity,
         origin: form.origin,
         destination: form.destination,
-        laycan_start: form.laycan_start || "2026-10-01",
-        laycan_end: form.laycan_end || "2026-10-15",
+        laycan_start: form.laycan_start || defaults.laycan_start,
+        laycan_end: form.laycan_end || defaults.laycan_end,
         required_arrival: form.required_arrival || null,
         scenario: Object.keys(scenario).length ? scenario : undefined,
       });

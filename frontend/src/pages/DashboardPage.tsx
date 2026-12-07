@@ -24,6 +24,7 @@ import type {
   SpotVsContractResult,
   Vessel,
 } from "../api";
+import { defaultLaycan } from "../lib/dates";
 import { formatCurrency, formatNumber, humanize } from "../lib/format";
 import "./DashboardPage.css";
 
@@ -47,15 +48,17 @@ interface DashState {
   error: ApiError | null;
 }
 
-/** Representative demo lane parameters for the composed decision read. */
-const DECISION_INPUT = {
+/**
+ * Representative lane parameters for the composed decision read. Dates are
+ * derived from today because the backend rejects a laycan that has closed.
+ */
+const decisionInput = () => ({
   commodity: "coal",
   cargo_quantity: "100000",
   origin: LANE.origin,
   destination: LANE.destination,
-  laycan_start: "2026-09-15",
-  laycan_end: "2026-09-30",
-};
+  ...defaultLaycan(),
+});
 
 export default function DashboardPage() {
   const [s, setS] = useState<DashState>({
@@ -92,7 +95,7 @@ export default function DashboardPage() {
         safe(() => api.analytics.fixWait({ current_rate: "22", forecast_7d: "21.5", forecast_14d: "21", confidence_7d: 0.75, confidence_14d: 0.7, days_to_deadline: 30 })),
         safe(() => api.analytics.spotVsContract({ spot_freight_per_tonne: "22", cargo_tonnes: "75000", freight_volatility: 0.5 })),
         safe(() => api.alerts.list({ status: "new", page_size: 5 })),
-        safe(() => api.decision.evaluate(DECISION_INPUT)),
+        safe(() => api.decision.evaluate(decisionInput())),
       ]);
       if (active) {
         setS({ pressure, forecast, fixWait, strategy, alerts, decision, loading: false, error: null });

@@ -15,6 +15,7 @@ import type {
 } from "../api";
 import { formatCurrency, formatMoney, humanize } from "../lib/format";
 import "./CharteringPage.css";
+import { defaultLaycan } from "../lib/dates";
 
 /**
  * Chartering recommendation workflow: a guided requirement form that composes
@@ -68,13 +69,14 @@ export default function CharteringPage() {
     try {
       // Compose the decision surface from independent engines. Each is resilient:
       // a failure in one does not block the others.
+      const defaults = defaultLaycan();
       const recReq = api.analytics.recommendVessels({
         origin: form.origin,
         destination: form.destination,
         commodity: form.commodity,
         cargo_tonnes: form.cargo_tonnes,
-        laycan_start: form.laycan_start || "2026-10-01",
-        laycan_end: form.laycan_end || "2026-10-15",
+        laycan_start: form.laycan_start || defaults.laycan_start,
+        laycan_end: form.laycan_end || defaults.laycan_end,
       });
       const stratReq = api.analytics.spotVsContract({
         spot_freight_per_tonne: "22",
