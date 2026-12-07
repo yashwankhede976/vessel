@@ -641,7 +641,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="cargorequirement",
             constraint=models.CheckConstraint(
-                check=models.Q(("laycan_end__gte", models.F("laycan_start"))),
+                condition=models.Q(("laycan_end__gte", models.F("laycan_start"))),
                 name="ck_cargo_laycan_order",
             ),
         ),

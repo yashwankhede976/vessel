@@ -165,7 +165,7 @@ class VoyagePlan(TimeStampedModel, CostRiskMixin):
         ordering = ["-created_at"]
         constraints = [
             models.CheckConstraint(
-                check=(
+                condition=(
                     models.Q(laycan_start__isnull=True)
                     | models.Q(laycan_end__isnull=True)
                     | models.Q(laycan_end__gte=models.F("laycan_start"))
@@ -228,7 +228,7 @@ class ContractPlan(TimeStampedModel, CostRiskMixin):
         ordering = ["-created_at"]
         constraints = [
             models.CheckConstraint(
-                check=(
+                condition=(
                     models.Q(period_start__isnull=True)
                     | models.Q(period_end__isnull=True)
                     | models.Q(period_end__gte=models.F("period_start"))

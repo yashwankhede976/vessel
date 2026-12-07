@@ -1022,7 +1022,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="contractplan",
             constraint=models.CheckConstraint(
-                check=models.Q(
+                condition=models.Q(
                     ("period_start__isnull", True),
                     ("period_end__isnull", True),
                     ("period_end__gte", models.F("period_start")),
@@ -1104,7 +1104,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="voyageplan",
             constraint=models.CheckConstraint(
-                check=models.Q(
+                condition=models.Q(
                     ("laycan_start__isnull", True),
                     ("laycan_end__isnull", True),
                     ("laycan_end__gte", models.F("laycan_start")),
