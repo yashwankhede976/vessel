@@ -760,6 +760,8 @@ export interface DecisionDataQuality {
   forecast_confidence_known: boolean;
   freight_volatility_source: string | null;
   uses_planning_defaults: boolean;
+  /** True when freight inputs are labelled SYNTHETIC demo data. */
+  uses_synthetic_data?: boolean;
   lane_specific: boolean;
   unknown_risk_factors: string[];
 }

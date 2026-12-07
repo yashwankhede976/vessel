@@ -115,4 +115,37 @@ describe("DashboardPage", () => {
     await waitFor(() => expect(screen.getByText("NO DATA")).toBeInTheDocument());
     expect(screen.queryByText("MONITOR")).not.toBeInTheDocument();
   });
+
+  it("labels demo data as SYNTHETIC and warns it is not a market view", async () => {
+    m.decision.evaluate.mockResolvedValue(
+      decision({
+        data_quality: { uses_planning_defaults: false, uses_synthetic_data: true, lane_specific: true },
+        freight_forecast: { current_rate: "18.40", current_rate_source: "FreightObservation:estimate", source: "FreightForecast" },
+      }),
+    );
+    renderWithRouter(<DashboardPage />);
+    expect(await screen.findByText(/SYNTHETIC demo data/i)).toBeInTheDocument();
+    expect(screen.getAllByText("SYNTHETIC").length).toBeGreaterThan(0);
+  });
+
+  it("never labels an estimate-type observation REAL", async () => {
+    m.decision.evaluate.mockResolvedValue(
+      decision({
+        freight_forecast: { current_rate: "18.40", current_rate_source: "FreightObservation:estimate", source: "FreightForecast" },
+      }),
+    );
+    renderWithRouter(<DashboardPage />);
+    await waitFor(() => expect(screen.getByText("WAIT")).toBeInTheDocument());
+    const tile = screen.getByText("Current freight").closest("div") as HTMLElement;
+    expect(tile.textContent).toMatch(/ESTIMATED/);
+    expect(tile.textContent).not.toMatch(/REAL/);
+  });
+
+  it("labels a stored market observation REAL", async () => {
+    m.decision.evaluate.mockResolvedValue(decision());
+    renderWithRouter(<DashboardPage />);
+    await waitFor(() => expect(screen.getByText("WAIT")).toBeInTheDocument());
+    const tile = screen.getByText("Current freight").closest("div") as HTMLElement;
+    expect(tile.textContent).toMatch(/REAL/);
+  });
 });

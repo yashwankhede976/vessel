@@ -9,7 +9,7 @@ import {
   LineChart,
   StatTile,
 } from "../components/domain";
-import type { ChartSeries, ConfidenceBand, DecisionFactor } from "../components/domain";
+import type { ChartSeries, ConfidenceBand, DataKind, DecisionFactor } from "../components/domain";
 import { Modal } from "../components/ui";
 import EastCoastMap from "./ports/EastCoastMap";
 import { api, useApi, ApiError } from "../api";
@@ -129,11 +129,18 @@ export default function DashboardPage() {
   const strategy = d?.recommended_contract ?? null;
   const pressure = d?.market ?? null;
   const usesDefaults = d?.data_quality?.uses_planning_defaults ?? false;
+  const usesSynthetic = d?.data_quality?.uses_synthetic_data ?? false;
   // Prefer the decision's own current rate (REAL observation or nearest forecast).
   const decisionRate = d?.freight_forecast?.current_rate ?? null;
   const rateSource = d?.freight_forecast?.current_rate_source ?? "";
   const shownRate = decisionRate ?? currentRate;
-  const rateKind = rateSource.startsWith("FreightObservation") ? "REAL" : shownRate ? "FORECAST" : "UNKNOWN";
+  // REAL only for a stored market observation; demo rows are SYNTHETIC and an
+  // estimate-type observation is ESTIMATED, never REAL.
+  const rateKind: DataKind = usesSynthetic
+    ? "SYNTHETIC"
+    : rateSource.startsWith("FreightObservation")
+      ? (rateSource.endsWith(":estimate") ? "ESTIMATED" : "REAL")
+      : shownRate ? "FORECAST" : "UNKNOWN";
 
   const factors: DecisionFactor[] = [];
   if (strategy) factors.push({ label: "Best strategy", value: humanize(strategy.recommended_strategy) });
@@ -149,6 +156,13 @@ export default function DashboardPage() {
       />
 
       <DataFreshnessStrip />
+
+      {usesSynthetic && (
+        <p className="dashboard-notice" role="status">
+          Freight figures come from <strong>SYNTHETIC demo data</strong>, not the market. Do not treat
+          this recommendation as a market view.
+        </p>
+      )}
 
       {usesDefaults && (
         <p className="dashboard-notice" role="status">
