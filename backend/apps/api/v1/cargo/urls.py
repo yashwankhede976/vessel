@@ -1,13 +1,15 @@
 """Cargo domain API routes (v1).
 
-Scaffold only: the router is intentionally empty. Register ViewSets here as
-cargo-requirement endpoints are implemented. See docs/API_CONVENTIONS.md.
+Not implemented yet: every path answers 501 in the standard error envelope
+rather than an empty 200. Replace the catch-all with real routes when the
+cargo endpoints land. See docs/API_CONVENTIONS.md.
 """
-from rest_framework.routers import DefaultRouter
+from django.urls import re_path
+
+from apps.api.views import not_implemented
 
 app_name = "cargo"
 
-router = DefaultRouter()
-# router.register("cargo-requirements", CargoRequirementViewSet, basename="cargo-requirement")
-
-urlpatterns = router.urls
+urlpatterns = [
+    re_path(r"^.*$", not_implemented("cargo"), name="not_implemented"),
+]
