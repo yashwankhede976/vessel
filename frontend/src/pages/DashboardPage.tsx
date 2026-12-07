@@ -15,13 +15,10 @@ import EastCoastMap from "./ports/EastCoastMap";
 import { api, useApi, ApiError } from "../api";
 import type {
   DecisionResult,
-  FixWaitResult,
   FreightForecastResponse,
-  MarketPressureResult,
   Paginated,
   DecisionAlert,
   Port,
-  SpotVsContractResult,
   Vessel,
 } from "../api";
 import { defaultLaycan } from "../lib/dates";
@@ -38,10 +35,7 @@ import "./DashboardPage.css";
 const LANE = { origin: "Australia", destination: "Paradip" };
 
 interface DashState {
-  pressure: MarketPressureResult | null;
   forecast: FreightForecastResponse | null;
-  fixWait: FixWaitResult | null;
-  strategy: SpotVsContractResult | null;
   alerts: Paginated<DecisionAlert> | null;
   decision: DecisionResult | null;
   loading: boolean;
@@ -62,8 +56,7 @@ const decisionInput = () => ({
 
 export default function DashboardPage() {
   const [s, setS] = useState<DashState>({
-    pressure: null, forecast: null, fixWait: null, strategy: null, alerts: null,
-    decision: null, loading: true, error: null,
+    forecast: null, alerts: null, decision: null, loading: true, error: null,
   });
   const [mapVessel, setMapVessel] = useState<Vessel | null>(null);
 
@@ -89,16 +82,15 @@ export default function DashboardPage() {
       const safe = <T,>(fn: () => Promise<T>): Promise<T | null> => {
         try { return fn().catch(() => null); } catch { return Promise.resolve(null); }
       };
-      const [pressure, forecast, fixWait, strategy, alerts, decision] = await Promise.all([
-        safe(() => api.analytics.marketPressure({ vessel_supply: 0.35, cargo_demand: 0.75, port_congestion: 60, freight_volatility: 0.5 })),
+      // Market pressure, timing and contract strategy all come from the decision
+      // endpoint, which computes them from stored data. Nothing is hard-coded here.
+      const [forecast, alerts, decision] = await Promise.all([
         safe(() => api.analytics.freightForecast({ origin: LANE.origin, destination: LANE.destination })),
-        safe(() => api.analytics.fixWait({ current_rate: "22", forecast_7d: "21.5", forecast_14d: "21", confidence_7d: 0.75, confidence_14d: 0.7, days_to_deadline: 30 })),
-        safe(() => api.analytics.spotVsContract({ spot_freight_per_tonne: "22", cargo_tonnes: "75000", freight_volatility: 0.5 })),
         safe(() => api.alerts.list({ status: "new", page_size: 5 })),
         safe(() => api.decision.evaluate(decisionInput())),
       ]);
       if (active) {
-        setS({ pressure, forecast, fixWait, strategy, alerts, decision, loading: false, error: null });
+        setS({ forecast, alerts, decision, loading: false, error: null });
       }
     })();
     return () => { active = false; };
@@ -129,17 +121,24 @@ export default function DashboardPage() {
   const currentRate = history.length > 0 ? history[history.length - 1].rate_per_tonne : undefined;
   const alertCount = s.alerts?.pagination?.count ?? s.alerts?.items.length ?? 0;
 
-  const factors: DecisionFactor[] = [];
-  if (s.strategy) factors.push({ label: "Best strategy", value: humanize(s.strategy.recommended_strategy) });
-  if (s.pressure) factors.push({ label: "Market pressure", value: `${s.pressure.index.toFixed(0)}/100 (${humanize(s.pressure.classification)})` });
-  if (s.fixWait?.expected_move_pct != null) factors.push({ label: "Expected freight move", value: `${(s.fixWait.expected_move_pct * 100).toFixed(1)}%` });
-
-  // Composed decision read — grounds Port Risk, Vessel Recommendation and
-  // Expected Savings tiles in real backend output (labelled by nature).
+  // Everything below is read from the composed decision (real backend output).
   const d = s.decision;
   const recVessel = d?.recommended_vessel ?? null;
   const portRisk = d?.risk ?? null;
   const expectedSavings = d?.expected_savings ?? null;
+  const strategy = d?.recommended_contract ?? null;
+  const pressure = d?.market ?? null;
+  const usesDefaults = d?.data_quality?.uses_planning_defaults ?? false;
+  // Prefer the decision's own current rate (REAL observation or nearest forecast).
+  const decisionRate = d?.freight_forecast?.current_rate ?? null;
+  const rateSource = d?.freight_forecast?.current_rate_source ?? "";
+  const shownRate = decisionRate ?? currentRate;
+  const rateKind = rateSource.startsWith("FreightObservation") ? "REAL" : shownRate ? "FORECAST" : "UNKNOWN";
+
+  const factors: DecisionFactor[] = [];
+  if (strategy) factors.push({ label: "Best strategy", value: humanize(strategy.recommended_strategy) });
+  if (pressure) factors.push({ label: "Market pressure", value: `${pressure.index.toFixed(0)}/100 (${humanize(pressure.classification)})` });
+  if (d?.timing?.expected_move_pct != null) factors.push({ label: "Expected freight move", value: `${(d.timing.expected_move_pct * 100).toFixed(1)}%` });
 
   return (
     <>
@@ -151,25 +150,32 @@ export default function DashboardPage() {
 
       <DataFreshnessStrip />
 
+      {usesDefaults && (
+        <p className="dashboard-notice" role="status">
+          No stored freight observation or forecast exists for this lane, so the figures below use a
+          documented planning default and are not lane-specific.
+        </p>
+      )}
+
       {/* WHAT SHOULD I DO — the headline decision. Prefer the composed decision
           (full workflow); fall back to the standalone fix/wait engine. */}
       <div className="dashboard-decision">
         <DecisionCard
-          decision={d ? humanize(d.timing_decision).toUpperCase() : (s.fixWait ? humanize(s.fixWait.decision).toUpperCase() : (s.loading ? "…" : "MONITOR"))}
+          decision={d ? humanize(d.timing_decision).toUpperCase() : (s.loading ? "…" : "NO DATA")}
           headline={`${LANE.origin} → ${LANE.destination}`}
-          subline={d?.recommended_contract ? humanize(d.recommended_contract.recommended_strategy) : (s.strategy ? humanize(s.strategy.recommended_strategy) : undefined)}
-          expectedSaving={expectedSavings ? formatCurrency(expectedSavings.amount, expectedSavings.currency) : (s.strategy ? formatCurrency(s.strategy.expected_savings, s.strategy.currency) : undefined)}
-          risk={d?.risk ? (d.risk.risk_level.toUpperCase()) : (s.strategy ? (s.strategy.risk_score >= 66 ? "HIGH" : s.strategy.risk_score >= 33 ? "MEDIUM" : "LOW") : undefined)}
-          confidence={d?.confidence ?? s.fixWait?.effective_confidence ?? null}
-          reason={d?.timing?.reason ?? s.fixWait?.reason}
+          subline={strategy ? humanize(strategy.recommended_strategy) : undefined}
+          expectedSaving={expectedSavings ? formatCurrency(expectedSavings.amount, expectedSavings.currency) : undefined}
+          risk={d?.risk ? d.risk.risk_level.toUpperCase() : undefined}
+          confidence={d?.confidence ?? null}
+          reason={d?.timing?.reason}
           factors={factors}
         />
       </div>
 
       {/* WHAT IS HAPPENING — KPIs */}
       <div className="kpi-grid">
-        <StatTile label="Current freight" value={currentRate ? formatCurrency(currentRate) : "—"} note={`${LANE.origin} → ${LANE.destination}`} badge={<DataLabel kind={currentRate ? "REAL" : "UNKNOWN"} />} />
-        <StatTile label="Market pressure" value={s.pressure ? s.pressure.index.toFixed(0) : "—"} note={s.pressure ? humanize(s.pressure.classification) : "no data"} badge={<DataLabel kind="ESTIMATED" />} />
+        <StatTile label="Current freight" value={shownRate ? formatCurrency(shownRate) : "—"} note={`${LANE.origin} → ${LANE.destination}`} badge={<DataLabel kind={rateKind} />} />
+        <StatTile label="Market pressure" value={pressure ? pressure.index.toFixed(0) : "—"} note={pressure ? humanize(pressure.classification) : "no data"} badge={<DataLabel kind="ESTIMATED" />} />
         <StatTile
           label="Port risk"
           value={portRisk ? portRisk.overall_score.toFixed(0) : "—"}
@@ -182,10 +188,10 @@ export default function DashboardPage() {
           note={recVessel ? `${humanize(recVessel.vessel_type)} · suit ${recVessel.suitability_score.toFixed(0)}` : "no candidate"}
           badge={recVessel ? <DataLabel kind="ESTIMATED" /> : undefined}
         />
-        <StatTile label="Recommended strategy" value={s.strategy ? humanize(s.strategy.recommended_strategy) : "—"} note="lowest risk-adjusted cost" />
+        <StatTile label="Recommended strategy" value={strategy ? humanize(strategy.recommended_strategy) : "—"} note="lowest risk-adjusted cost" />
         <StatTile
           label="Expected savings"
-          value={expectedSavings ? formatCurrency(expectedSavings.amount, expectedSavings.currency) : (s.strategy ? formatCurrency(s.strategy.expected_savings, s.strategy.currency) : "—")}
+          value={expectedSavings ? formatCurrency(expectedSavings.amount, expectedSavings.currency) : "—"}
           note="vs. worst-case action"
           badge={<DataLabel kind="ESTIMATED" />}
         />
