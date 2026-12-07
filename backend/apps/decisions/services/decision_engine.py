@@ -35,7 +35,7 @@ from typing import Optional
 from django.db.models import Max
 from django.utils import timezone
 
-from apps.catalog.models import Vessel
+from apps.catalog.models import Origin, Port, Vessel
 from apps.operations.models import FreightForecast
 
 from .recommendations import (
@@ -204,6 +204,30 @@ def _apply_freight_change(rate: Optional[Decimal], pct: Optional[float]) -> Opti
     return (rate * (Decimal("1") + Decimal(str(pct)) / Decimal("100"))).quantize(Decimal("0.01"))
 
 
+def _require_known_lane(origin: str, destination: str) -> None:
+    """Reject a lane whose origin/destination is not in the catalog.
+
+    Previously an unknown lane ("Narnia" -> "Atlantis") returned a successful
+    decision built entirely on the planning default, which looks authoritative
+    but is not grounded in any data.
+    """
+    if not Port.objects.filter(name__iexact=destination.strip()).exists():
+        known = ", ".join(
+            Port.objects.filter(coast=Port.Coast.EAST_COAST_INDIA)
+            .order_by("name")
+            .values_list("name", flat=True)
+        )
+        raise DecisionError(
+            f"Unknown destination port '{destination.strip()}'. "
+            f"Known East Coast destinations: {known or 'none loaded'}."
+        )
+    if not Origin.objects.filter(name__iexact=origin.strip()).exists():
+        known = ", ".join(Origin.objects.order_by("name").values_list("name", flat=True))
+        raise DecisionError(
+            f"Unknown origin '{origin.strip()}'. Known origins: {known or 'none loaded'}."
+        )
+
+
 def _positive_rate(rate: Optional[Decimal]) -> Decimal:
     """Working rate for downstream engines.
 
@@ -278,6 +302,8 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
         raise DecisionError("cargo_tonnes must be positive.")
     if req.laycan_end < req.laycan_start:
         raise DecisionError("laycan_end cannot be before laycan_start.")
+
+    _require_known_lane(req.origin, req.destination)
 
     scenario = req.scenario
     notes: list[str] = []

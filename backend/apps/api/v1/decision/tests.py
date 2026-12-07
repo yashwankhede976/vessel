@@ -287,3 +287,31 @@ class DecisionRequestValidationTests(APITestCase):
     def test_usd_currency_is_accepted_case_insensitively(self):
         resp = self.client.post(self._url(), self._body(currency="usd"), format="json")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+
+class DecisionUnknownLaneTests(APITestCase):
+    """An unknown lane is a 400, not a 'successful' decision on defaults (D21)."""
+
+    setUpTestData = DecisionApiTests.__dict__["setUpTestData"]
+    _url = DecisionApiTests._url
+    _body = DecisionApiTests._body
+
+    def test_unknown_destination_lists_valid_ports(self):
+        resp = self.client.post(self._url(), self._body(destination="Atlantis"), format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        detail = resp.json()["errors"][0]["detail"]
+        self.assertIn("Unknown destination port 'Atlantis'", detail)
+        self.assertIn("Paradip", detail)
+
+    def test_unknown_origin_lists_valid_origins(self):
+        resp = self.client.post(self._url(), self._body(origin="Narnia"), format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        detail = resp.json()["errors"][0]["detail"]
+        self.assertIn("Unknown origin 'Narnia'", detail)
+        self.assertIn("Australia", detail)
+
+    def test_lookup_is_case_insensitive(self):
+        resp = self.client.post(
+            self._url(), self._body(origin="australia", destination="PARADIP"), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
