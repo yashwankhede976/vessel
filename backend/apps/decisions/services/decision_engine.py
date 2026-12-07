@@ -9,7 +9,8 @@ logic — every number comes from an existing engine:
            economics + suitability ranking (which itself reuses the catalog /
            operations engines)
     market pressure (decisions.services.market_pressure)
-    freight band     (FreightForecast rows, via recommendations._market_freight_band)
+    freight inputs   (latest FreightObservation + FreightForecast rows by horizon;
+                      band-derived volatility; unknown stays unknown)
     spot vs contract (decisions.services.spot_vs_contract)
     unified risk     (decisions.services.risk_engine)
     fix / wait       (decisions.services.fix_wait)
@@ -28,21 +29,20 @@ scenario is a stateless what-if computed from the same real base.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Optional
 
 from django.db.models import Max
 from django.utils import timezone
 
-from apps.catalog.models import Origin, Port, Vessel
+from apps.catalog.models import FreightObservation, Origin, Port, Vessel
 from apps.operations.models import FreightForecast
 
 from .recommendations import (
     RecommendationError,
     RecommendationRequest,
     RecommendationResult,
-    _market_freight_band,
     _resolve_route,
     recommend_vessels,
 )
@@ -71,7 +71,19 @@ DEFAULT_CURRENCY = "USD"
 # assumptions, clearly surfaced in the explainability block — never presented as
 # observed market data.
 DEFAULT_SPOT_RATE = Decimal("22")          # USD/t planning spot rate
-DEFAULT_FREIGHT_VOLATILITY = 0.5           # 0..1
+
+# A stored observation older than this is not "current" any more.
+OBSERVATION_MAX_AGE_DAYS = 30
+
+# Forecast rows are matched to the timing engine's horizons by how many days
+# after generation they target: (min_days, max_days) inclusive.
+HORIZON_WINDOWS = {"7d": (4, 10), "14d": (11, 20), "30d": (21, 45)}
+
+# Freight volatility is derived from the stored forecast band, never assumed.
+# Half-width of the band as a share of the mid rate; at/above this reference the
+# volatility signal saturates at 1.0 (very uncertain). 30% is a planning
+# reference, not a market statistic.
+REF_BAND_HALF_WIDTH = Decimal("0.30")
 
 
 class DecisionError(ValueError):
@@ -156,6 +168,10 @@ class DecisionResult:
     excluded_vessels: list[dict]
     explainability: dict
     notes: list[str]
+    # What the headline cost covers and what was not supplied (D11).
+    total_landed_cost_basis: Optional[dict] = None
+    # Which inputs came from stored data vs documented defaults (D12).
+    data_quality: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -179,6 +195,8 @@ class DecisionResult:
             "excluded_vessels": self.excluded_vessels,
             "explainability": self.explainability,
             "notes": self.notes,
+            "total_landed_cost_basis": self.total_landed_cost_basis,
+            "data_quality": self.data_quality,
         }
 
 
@@ -242,26 +260,76 @@ def _positive_rate(rate: Optional[Decimal]) -> Decimal:
     return rate
 
 
-def _lane_freight_band(route):
-    """Latest freight band for the LANE at any vessel type (fallback).
-
-    Mirrors recommendations._market_freight_band but does not filter on vessel
-    type, so a stored forecast for the lane still informs the decision when the
-    recommended vessel's exact class has no forecast.
-    """
+def _latest_generation(route, vessel_type: str) -> list:
+    """Rows of the most recent forecast generation for the lane, nearest target
+    first. Prefers the recommended vessel's type, then falls back to any type so a
+    stored lane forecast still drives the decision."""
     if route is None:
-        return None, None, None
-    qs = FreightForecast.objects.filter(route=route)
-    latest = qs.aggregate(m=Max("generated_at"))["m"]
-    if latest is None:
-        return None, None, None
-    fc = qs.filter(generated_at=latest).order_by("target_date").first()
-    if fc is None:
-        return None, None, None
-    mid = fc.predicted_rate_per_tonne
-    low = fc.lower_bound if fc.lower_bound is not None else mid
-    high = fc.upper_bound if fc.upper_bound is not None else mid
-    return low, mid, high
+        return []
+    attempts = [vessel_type] if vessel_type else []
+    attempts.append(None)
+    for vt in attempts:
+        qs = FreightForecast.objects.filter(route=route)
+        if vt:
+            qs = qs.filter(vessel_type=vt)
+        latest = qs.aggregate(m=Max("generated_at"))["m"]
+        if latest is not None:
+            return list(qs.filter(generated_at=latest).order_by("target_date"))
+    return []
+
+
+def _horizon_rows(rows: list) -> dict:
+    """Map forecast rows onto the 7d/14d/30d horizons the timing engine uses."""
+    out: dict = {}
+    for row in rows:
+        days = (row.target_date - row.generated_at.date()).days
+        for label, (lo, hi) in HORIZON_WINDOWS.items():
+            if lo <= days <= hi and label not in out:
+                out[label] = row
+    return out
+
+
+def _current_rate(route, vessel_type: str):
+    """Latest REAL observed USD rate for the lane (<= OBSERVATION_MAX_AGE_DAYS old).
+
+    Returns (rate, source) or (None, None)."""
+    if route is None:
+        return None, None
+    cutoff = timezone.now().date() - timedelta(days=OBSERVATION_MAX_AGE_DAYS)
+    base = FreightObservation.objects.filter(
+        route=route, currency="USD", observed_on__gte=cutoff
+    )
+    for qs in ([base.filter(vessel_type=vessel_type)] if vessel_type else []) + [base]:
+        obs = qs.order_by("-observed_on").first()
+        if obs is not None:
+            return obs.rate_per_tonne, f"FreightObservation:{obs.rate_type}"
+    return None, None
+
+
+def _band_volatility(low, mid, high) -> Optional[float]:
+    """Freight uncertainty (0..1) from the forecast band, or None if unknown."""
+    if mid is None or low is None or high is None or mid <= 0 or high <= low:
+        return None
+    half_width = (high - low) / (Decimal("2") * mid)
+    return float(min(Decimal("1"), half_width / REF_BAND_HALF_WIDTH))
+
+
+def _cost_basis(components: Optional[dict]) -> Optional[dict]:
+    """Which voyage-cost components carry a value and which were not supplied."""
+    if not components:
+        return None
+    included, missing = [], []
+    for name, money in components.items():
+        (missing if _is_zero(money) else included).append(name)
+    return {
+        "scope": (
+            "Voyage cost: freight, bunkers, port, canal, demurrage and other voyage "
+            "charges. Excludes commodity price, duties and insurance."
+        ),
+        "included": included,
+        "not_provided": missing,
+        "complete": not missing,
+    }
 
 
 def _freight_model_version() -> dict:
@@ -331,25 +399,51 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
     notes.extend(rec.notes)
     top = rec.ranked_vessels[0] if rec.ranked_vessels else None
 
-    # --- 2. Freight band (real stored forecast for the lane) ---
+    # --- 2. Freight: current rate, forecast horizons, band, volatility ---
     route = _resolve_route(req.origin, req.destination)
     vessel_type = top.vessel_type if top else ""
-    low, mid, high = _market_freight_band(route, vessel_type)
-    # Fallback: if there's no forecast for the recommended vessel's exact type,
-    # use a lane-wide forecast (any vessel type) so a stored forecast still
-    # drives the decision rather than silently dropping to the planning default.
-    if mid is None:
-        low, mid, high = _lane_freight_band(route)
-    base_rate = mid if mid is not None else DEFAULT_SPOT_RATE
-    if mid is None:
+    rows = _latest_generation(route, vessel_type)
+    horizons = _horizon_rows(rows)
+    first = rows[0] if rows else None
+    mid = first.predicted_rate_per_tonne if first else None
+    low = (first.lower_bound if first.lower_bound is not None else mid) if first else None
+    high = (first.upper_bound if first.upper_bound is not None else mid) if first else None
+
+    # "Current" market rate: a recent REAL observation, else the nearest forecast.
+    current, current_source = _current_rate(route, vessel_type)
+    if current is None and mid is not None:
+        current, current_source = mid, "forecast_nearest"
+    uses_default_rate = current is None
+    base_rate = DEFAULT_SPOT_RATE if uses_default_rate else current
+    if uses_default_rate:
         notes.append(
-            "No stored freight forecast for this lane/type; using a documented "
-            "planning spot rate for the timing/contract analysis (labelled)."
+            "No stored freight observation or forecast for this lane; using a "
+            "documented planning spot rate (labelled). Results are not lane-specific."
         )
-    # Scenario: apply the freight change to the working rate.
+    # Scenario: shift the working rate used for costing.
     working_rate = _apply_freight_change(base_rate, scenario.freight_change_pct)
-    fc_7 = _apply_freight_change(mid, scenario.freight_change_pct)
-    fc_14 = _apply_freight_change(high, scenario.freight_change_pct)
+    effective_rate = _positive_rate(working_rate)
+
+    # Forecasts for the timing engine, with their stored confidence. A freight
+    # scenario means "rates move by X% from today", so it overrides the stored
+    # forecasts relative to the UNSHIFTED current rate.
+    forecasts: dict = {}
+    confidences: dict = {}
+    if scenario.freight_change_pct is not None and not uses_default_rate:
+        shifted = _apply_freight_change(base_rate, scenario.freight_change_pct)
+        # Override only the horizons that really have a stored forecast (so no
+        # horizon - and no neutral confidence - is invented); with none stored,
+        # express the scenario at the 7-day horizon.
+        for label in (sorted(horizons) or ["7d"]):
+            forecasts[label] = shifted
+            row = horizons.get(label)
+            confidences[label] = float(row.confidence) if row is not None and row.confidence is not None else None
+    else:
+        for label, row in horizons.items():
+            forecasts[label] = row.predicted_rate_per_tonne
+            confidences[label] = float(row.confidence) if row.confidence is not None else None
+
+    freight_volatility = _band_volatility(low, mid, high)
 
     freight_forecast = {
         "lane": {"origin": req.origin, "destination": req.destination, "vessel_type": vessel_type or None},
@@ -359,11 +453,12 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
             "high": str(high) if high is not None else None,
         },
         "working_rate": str(working_rate) if working_rate is not None else None,
+        "current_rate": str(current) if current is not None else None,
+        "current_rate_source": current_source or "planning_default",
+        "horizons": {k: str(v) for k, v in forecasts.items()},
         "source": "FreightForecast" if mid is not None else "planning_default",
         **_freight_model_version(),
     }
-
-    effective_rate = _positive_rate(working_rate)
 
     # --- 3. Market pressure (scenario congestion feeds it) ---
     congestion_score = scenario.congestion_score
@@ -374,7 +469,7 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
     market = compute_market_pressure(
         MarketPressureInput(
             vessel_supply=scenario.vessel_availability,
-            freight_volatility=DEFAULT_FREIGHT_VOLATILITY,
+            freight_volatility=freight_volatility,
             port_congestion=_f(congestion_score),
         )
     ).to_dict()
@@ -384,7 +479,7 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
     eta = top.eta if top else None
     risk = score_risk(
         RiskInput(
-            freight_volatility=DEFAULT_FREIGHT_VOLATILITY,
+            freight_volatility=freight_volatility,
             port_congestion=_f(congestion_score),
             weather_risk=weather_risk,
             eta_delay_probability=(eta or {}).get("delay_probability") if eta else None,
@@ -394,41 +489,53 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
         )
     ).to_dict()
 
-    # --- 5. Contract strategy (spot vs short/medium/multi-voyage) ---
+    # --- 5. Fix / Wait timing (before contract: its expected move feeds it) ---
+    days_to_deadline = None
+    ref = req.required_arrival or req.laycan_end
+    if ref is not None:
+        days_to_deadline = max(0, (ref - timezone.now().date()).days)
+    timing_current = base_rate  # unshifted "today" rate
+    timing = decide_fix_wait(
+        FixWaitInput(
+            current_rate=timing_current,
+            forecast_7d=forecasts.get("7d"),
+            forecast_14d=forecasts.get("14d"),
+            forecast_30d=forecasts.get("30d"),
+            confidence_7d=confidences.get("7d"),
+            confidence_14d=confidences.get("14d"),
+            confidence_30d=confidences.get("30d"),
+            days_to_deadline=days_to_deadline,
+            vessel_availability=scenario.vessel_availability,
+            congestion_score=_f(congestion_score),
+            freight_volatility=freight_volatility,
+        )
+    ).to_dict()
+    # Confidence is the forecast's own; it is unknown unless a stored forecast
+    # row actually carried one (the engine's neutral 0.5 is not a measurement).
+    confidence = (
+        timing.get("effective_confidence")
+        if any(c is not None for c in confidences.values())
+        else None
+    )
+
+    # --- 6. Contract strategy (spot vs short/medium/multi-voyage) ---
     strategy = compare_strategies(
         SpotVsContractInput(
             spot_freight_per_tonne=effective_rate,
             cargo_tonnes=req.cargo_tonnes,
-            freight_volatility=DEFAULT_FREIGHT_VOLATILITY,
+            freight_volatility=freight_volatility,
             base_demurrage_cost=(
                 Decimal(str(demurrage["amount"])) if demurrage and demurrage.get("amount") else None
             ),
             congestion_score=_f(congestion_score),
             currency=req.currency,
+            expected_market_move_pct=timing.get("expected_move_pct"),
         )
     ).to_dict()
 
-    # --- 6. Fix / Wait timing ---
-    days_to_deadline = None
-    ref = req.required_arrival or req.laycan_end
-    if ref is not None:
-        days_to_deadline = max(0, (ref - timezone.now().date()).days)
-    timing = decide_fix_wait(
-        FixWaitInput(
-            current_rate=effective_rate,
-            forecast_7d=fc_7,
-            forecast_14d=fc_14,
-            confidence_7d=0.75,
-            confidence_14d=0.7,
-            days_to_deadline=days_to_deadline,
-            vessel_availability=scenario.vessel_availability,
-            congestion_score=_f(congestion_score),
-            freight_volatility=DEFAULT_FREIGHT_VOLATILITY,
-        )
-    ).to_dict()
-
-    # --- 7. Total landed cost (from the top candidate's voyage economics) ---
+    # --- 7. Voyage cost (from the top candidate's voyage economics) ---
     total_landed_cost = top.estimated_total_cost if top else None
+    components = (top.voyage_economics or {}).get("cost_components") if top else None
     # If the recommendation's per-type economics had no freight rate (its exact
     # vessel class lacked a forecast) but we resolved a lane working rate, compute
     # the voyage cost from that rate so the headline total is grounded, not 0.
@@ -453,13 +560,15 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
                     )
                 )
                 total_landed_cost = ve.total_voyage_cost.to_dict()
+                components = {k: v.to_dict() for k, v in ve.cost_components.items()}
             except VoyageEconomicsError:
                 pass
-
-    # --- confidence: blend fix/wait effective confidence with suitability ---
-    confidence = timing.get("effective_confidence")
-    if confidence is None and top is not None:
-        confidence = round(top.suitability_score / 100.0, 3)
+    cost_basis = _cost_basis(components)
+    if cost_basis and not cost_basis["complete"]:
+        notes.append(
+            "Total cost covers only: " + ", ".join(cost_basis["included"] or ["nothing"])
+            + ". Not provided (zero): " + ", ".join(cost_basis["not_provided"]) + "."
+        )
 
     # --- explainability ---
     if top is not None:
@@ -493,6 +602,24 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
         positives.append(f"Market is {market['classification']} (index {market['index']:.0f}).")
     if scenario.active():
         reasons.append(f"Scenario applied: {scenario.to_dict()}.")
+    if uses_default_rate:
+        negatives.append(
+            "Freight is a planning default (no stored observation or forecast): the "
+            "result is not specific to this lane."
+        )
+    if freight_volatility is None:
+        negatives.append("Freight volatility is unknown (no forecast band) and was excluded.")
+
+    data_quality = {
+        "freight_source": "FreightForecast" if mid is not None else "planning_default",
+        "current_rate_source": current_source or "planning_default",
+        "forecast_horizons": sorted(forecasts),
+        "forecast_confidence_known": any(c is not None for c in confidences.values()),
+        "freight_volatility_source": "forecast_band" if freight_volatility is not None else None,
+        "uses_planning_defaults": uses_default_rate,
+        "lane_specific": route is not None and not uses_default_rate,
+        "unknown_risk_factors": risk.get("unknown_factors", []),
+    }
 
     explain = Explainability(
         reasons=reasons,
@@ -540,6 +667,8 @@ def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
         excluded_vessels=[e.to_dict() for e in rec.excluded_vessels],
         explainability=explain.to_dict(),
         notes=notes,
+        total_landed_cost_basis=cost_basis,
+        data_quality=data_quality,
     )
 
 

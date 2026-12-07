@@ -12,7 +12,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.catalog.models import Origin, Port, Route, Vessel
+from apps.catalog.models import FreightObservation, Origin, Port, Route, Vessel
 from apps.operations.models import FreightForecast
 
 
@@ -315,3 +315,114 @@ class DecisionUnknownLaneTests(APITestCase):
             self._url(), self._body(origin="australia", destination="PARADIP"), format="json"
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+
+class DecisionGroundingTests(APITestCase):
+    """The engine must derive inputs from stored data or report them unknown,
+    never invent them (D9/D10/D11/D12/D18/D19)."""
+
+    setUpTestData = DecisionApiTests.__dict__["setUpTestData"]
+    _url = DecisionApiTests._url
+    _body = DecisionApiTests._body
+
+    def _decide(self, **over):
+        resp = self.client.post(self._url(), self._body(**over), format="json")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content[:300])
+        return resp.json()["data"]
+
+    def _risk_factor(self, data, name):
+        return next(f for f in data["risk"]["factors"] if f["factor"] == name)
+
+    # ---- D18: the band's upper bound is not a 14-day forecast -------------
+    def test_band_upper_bound_is_not_treated_as_a_forecast(self):
+        data = self._decide()
+        # setUp: forecast mid 22.00 with band 20-24. The old code used the 24.00
+        # upper bound as the 14-day forecast, i.e. a permanent 'rising' signal.
+        self.assertEqual(data["timing"]["expected_move_pct"], 0.0)
+        self.assertNotEqual(data["timing_decision"], "FIX_NOW")
+
+    # ---- D10: confidence is the forecast's, not vessel suitability ---------
+    def test_confidence_comes_from_the_stored_forecast(self):
+        data = self._decide()
+        self.assertAlmostEqual(data["confidence"], 0.80, places=2)  # row confidence .80
+
+    def test_confidence_is_unknown_without_a_forecast(self):
+        FreightForecast.objects.all().delete()
+        data = self._decide()
+        self.assertIsNone(data["confidence"])  # was suitability_score/100 (e.g. 1.0)
+
+    # ---- D9: volatility is derived from the band or unknown ---------------
+    def test_freight_volatility_is_derived_from_the_forecast_band(self):
+        data = self._decide()
+        # half-width (24-20)/(2*22) = 0.0909 -> / 0.30 reference = 0.303
+        factor = self._risk_factor(data, "freight")
+        self.assertTrue(factor["available"])
+        self.assertAlmostEqual(factor["raw_value"], 0.303, places=2)
+        self.assertEqual(data["data_quality"]["freight_volatility_source"], "forecast_band")
+
+    def test_freight_volatility_stays_unknown_without_a_band(self):
+        FreightForecast.objects.update(lower_bound=None, upper_bound=None)
+        data = self._decide()
+        self.assertIn("freight", data["risk"]["unknown_factors"])
+        self.assertIsNone(data["data_quality"]["freight_volatility_source"])
+
+    # ---- D12: planning defaults are reported, not hidden -------------------
+    def test_data_quality_flags_planning_defaults(self):
+        FreightForecast.objects.all().delete()
+        data = self._decide()
+        dq = data["data_quality"]
+        self.assertTrue(dq["uses_planning_defaults"])
+        self.assertFalse(dq["lane_specific"])
+        self.assertEqual(dq["freight_source"], "planning_default")
+        self.assertTrue(any("planning default" in n for n in data["explainability"]["negative_factors"]))
+
+    def test_data_quality_is_lane_specific_with_a_forecast(self):
+        dq = self._decide()["data_quality"]
+        self.assertTrue(dq["lane_specific"])
+        self.assertFalse(dq["uses_planning_defaults"])
+
+    # ---- observed rate is the 'current' market -----------------------------
+    def test_recent_observation_is_used_as_the_current_rate(self):
+        FreightObservation.objects.create(
+            route=self.route, observed_on=timezone.localdate() - timedelta(days=2),
+            rate_per_tonne=Decimal("25.00"), currency="USD", rate_type="spot", source="test",
+        )
+        data = self._decide()
+        self.assertEqual(data["freight_forecast"]["current_rate"], "25.00")
+        self.assertTrue(data["freight_forecast"]["current_rate_source"].startswith("FreightObservation"))
+        # forecast 22.00 vs observed 25.00 -> a falling market.
+        self.assertLess(data["timing"]["expected_move_pct"], 0)
+
+    def test_stale_observation_is_ignored(self):
+        FreightObservation.objects.create(
+            route=self.route, observed_on=timezone.localdate() - timedelta(days=90),
+            rate_per_tonne=Decimal("99.00"), currency="USD", rate_type="spot", source="test",
+        )
+        self.assertEqual(self._decide()["freight_forecast"]["current_rate"], "22.00")
+
+    # ---- scenarios drive timing and the contract choice --------------------
+    def test_rising_scenario_fixes_now(self):
+        data = self._decide(scenario={"freight_change_pct": 20})
+        self.assertEqual(data["timing_decision"], "FIX_NOW")
+        self.assertEqual(data["recommended_contract"]["assumed_market_move"], 0.2)
+
+    def test_steeply_falling_scenario_waits_and_prefers_spot(self):
+        data = self._decide(scenario={"freight_change_pct": -30})
+        self.assertEqual(data["timing_decision"], "WAIT")
+        self.assertEqual(data["recommended_contract"]["recommended_strategy"], "SPOT")
+
+    # ---- D19: deadline wins even without data ------------------------------
+    def test_urgent_deadline_fixes_even_with_no_forecast(self):
+        FreightForecast.objects.all().delete()
+        data = self._decide(laycan_start=_day(1), laycan_end=_day(3), required_arrival=_day(3))
+        self.assertEqual(data["timing_decision"], "FIX_NOW")
+
+    # ---- D11: say what the cost covers -------------------------------------
+    def test_cost_basis_lists_what_was_not_provided(self):
+        data = self._decide()
+        basis = data["total_landed_cost_basis"]
+        self.assertIn("freight_cost", basis["included"])
+        self.assertIn("bunker_cost", basis["not_provided"])
+        self.assertFalse(basis["complete"])
+        self.assertIn("Excludes commodity price", basis["scope"])
+        self.assertTrue(any("Not provided" in n for n in data["notes"]))
