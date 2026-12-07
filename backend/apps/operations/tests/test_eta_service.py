@@ -1,5 +1,4 @@
 """Integration tests for the ETA service adapter (models -> engine)."""
-from datetime import timedelta
 from decimal import Decimal
 
 from django.test import TestCase

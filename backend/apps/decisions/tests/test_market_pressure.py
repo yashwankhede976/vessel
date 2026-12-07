@@ -2,7 +2,6 @@
 import pytest
 
 from apps.decisions.services.market_pressure import (
-    BAND_TIGHT,
     MarketPressureInput,
     PressureBand,
     classify,

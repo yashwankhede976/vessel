@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.catalog.models import Port, Vessel
+from apps.catalog.models import Port
 from apps.operations.models import AISPosition
 from apps.operations.services.ais_features import (
     arrival_probability,

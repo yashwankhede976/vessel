@@ -3,7 +3,6 @@ import pytest
 
 from apps.decisions.services.risk_engine import (
     RiskInput,
-    RiskLevel,
     level_for,
     score_risk,
 )

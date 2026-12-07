@@ -32,7 +32,7 @@ def save_raw(source_key: str, payload: Any, *, suffix: str = "") -> Optional[Pat
     if not raw_retention_enabled():
         return None
     try:
-        base = Path(getattr(settings, "RAW_DATA_DIR"))
+        base = Path(settings.RAW_DATA_DIR)
         target_dir = base / source_key
         target_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(_tz.utc).strftime("%Y%m%dT%H%M%S%fZ")

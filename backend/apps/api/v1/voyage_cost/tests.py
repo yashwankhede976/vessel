@@ -1,5 +1,4 @@
 """API tests for the voyage-cost endpoint."""
-from decimal import Decimal
 
 from django.urls import reverse
 from rest_framework import status

@@ -52,12 +52,10 @@ _ALL_SOURCES = [
 def register_all() -> None:
     """Register every concrete source class (idempotent)."""
     for source_cls in _ALL_SOURCES:
-        # register() raises on a duplicate DIFFERENT class; re-registering the
-        # same class is a no-op, so this is safe to call more than once.
-        try:
-            register(source_cls)
-        except Exception:  # pragma: no cover - already registered same class
-            pass
+        # register() is a no-op for the same class and raises RegistryError when a
+        # DIFFERENT class claims an existing key. That is a real conflict and must
+        # surface at import time instead of being swallowed.
+        register(source_cls)
 
 
 # Populate the registry on import.

@@ -14,7 +14,7 @@ best origin/port/vessel (procurement optimization) is explicitly out of scope.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 

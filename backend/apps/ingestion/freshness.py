@@ -16,8 +16,7 @@ table is needed.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import timedelta
+from dataclasses import dataclass
 from typing import Optional
 
 from django.conf import settings

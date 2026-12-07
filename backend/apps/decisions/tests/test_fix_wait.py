@@ -1,5 +1,4 @@
 """Unit tests for the fix/wait decision engine."""
-from decimal import Decimal
 
 import pytest
 

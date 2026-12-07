@@ -25,7 +25,7 @@ are provider-specific and must be confirmed at integration (see DATA_SOURCES.md)
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Iterable, Optional

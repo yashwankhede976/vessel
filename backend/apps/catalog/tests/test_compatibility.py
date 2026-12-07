@@ -10,7 +10,6 @@ from django.test import SimpleTestCase
 from apps.catalog.services.compatibility import (
     CompatibilityInput,
     Status,
-    CheckOutcome,
     evaluate,
 )
 

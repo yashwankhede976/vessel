@@ -145,7 +145,7 @@ def speed_trend(
     denom = sum((x - mean_x) ** 2 for x in xs)
     if denom == 0:
         return None
-    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / denom
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / denom
     return round(slope, 4)
 
 

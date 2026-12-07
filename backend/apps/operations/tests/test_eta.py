@@ -1,5 +1,5 @@
 """Unit tests for deterministic vessel ETA prediction."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from django.test import SimpleTestCase
 

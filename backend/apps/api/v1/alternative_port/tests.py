@@ -5,7 +5,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from apps.catalog.models import Origin, Port, Route, Vessel
+from apps.catalog.models import Origin, Port, Route
 
 
 class AlternativePortApiTests(APITestCase):

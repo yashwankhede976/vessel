@@ -9,7 +9,6 @@ from apps.ingestion import normalizers as N
 from apps.ingestion import validators as V
 from apps.ingestion.dedup import dedupe, make_key
 from apps.ingestion.exceptions import (
-    FetchError,
     NormalizationError,
     RegistryError,
     ValidationError,

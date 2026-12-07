@@ -5,6 +5,7 @@ import json
 from django.test import SimpleTestCase
 from django.urls import reverse
 from rest_framework import status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.test import APITestCase
 
 from apps.api.fields import BoundedIntegerField, FiniteFloatField
@@ -51,19 +52,19 @@ class BoundedFieldTests(SimpleTestCase):
         field = FiniteFloatField()
         for bad in ("NaN", "inf", "-inf", HUGE, 1e300):
             with self.subTest(value=bad):
-                with self.assertRaises(Exception):
+                with self.assertRaises(DRFValidationError):
                     field.run_validation(bad)
 
     def test_float_field_accepts_normal_values_and_custom_bounds(self):
         self.assertEqual(FiniteFloatField().run_validation("12.5"), 12.5)
         bounded = FiniteFloatField(min_value=0, max_value=1)
-        with self.assertRaises(Exception):
+        with self.assertRaises(DRFValidationError):
             bounded.run_validation(2)
 
     def test_integer_field_default_bound(self):
         field = BoundedIntegerField()
         self.assertEqual(field.run_validation(5), 5)
-        with self.assertRaises(Exception):
+        with self.assertRaises(DRFValidationError):
             field.run_validation(10**12)
 
 

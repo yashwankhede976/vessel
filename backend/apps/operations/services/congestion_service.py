@@ -18,8 +18,6 @@ from apps.operations.models import (
     MarineObservation,
     PortCall,
     PortCongestionObservation,
-    PortTraffic,
-    WeatherObservation,
 )
 
 from .congestion import CongestionInput, CongestionResult, score_congestion

@@ -25,12 +25,11 @@ and their absence lowers confidence.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Optional
 
 from .congestion import (
     CongestionInput,
-    Classification,
     classify,
     score_congestion,
 )

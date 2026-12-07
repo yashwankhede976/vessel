@@ -56,8 +56,8 @@ def numeric_range(
             raise ValidationError(f"Field '{field}' must not be null.", field=field)
         try:
             num = Decimal(str(value))
-        except (InvalidOperation, ValueError):
-            raise ValidationError(f"Field '{field}' is not numeric.", field=field)
+        except (InvalidOperation, ValueError) as exc:
+            raise ValidationError(f"Field '{field}' is not numeric.", field=field) from exc
         if minimum is not None and num < Decimal(str(minimum)):
             raise ValidationError(
                 f"Field '{field}' {num} is below minimum {minimum}.", field=field
@@ -122,8 +122,8 @@ def valid_coordinates(
                 raise ValidationError(f"Field '{name}' must not be null.", field=name)
             try:
                 num = Decimal(str(value))
-            except (InvalidOperation, ValueError):
-                raise ValidationError(f"Field '{name}' is not numeric.", field=name)
+            except (InvalidOperation, ValueError) as exc:
+                raise ValidationError(f"Field '{name}' is not numeric.", field=name) from exc
             if num < lo or num > hi:
                 raise ValidationError(
                     f"Impossible coordinate '{name}'={num} (expected [{lo}, {hi}]).",
@@ -147,8 +147,8 @@ def non_negative(*fields: str, allow_none: bool = True) -> Validator:
                 raise ValidationError(f"Field '{field}' must not be null.", field=field)
             try:
                 num = Decimal(str(value))
-            except (InvalidOperation, ValueError):
-                raise ValidationError(f"Field '{field}' is not numeric.", field=field)
+            except (InvalidOperation, ValueError) as exc:
+                raise ValidationError(f"Field '{field}' is not numeric.", field=field) from exc
             if num < 0:
                 raise ValidationError(
                     f"Field '{field}' {num} must not be negative.", field=field
@@ -254,8 +254,8 @@ def valid_vessel_dimensions(
                 raise ValidationError(f"Field '{field}' must not be null.", field=field)
             try:
                 num = Decimal(str(value))
-            except (InvalidOperation, ValueError):
-                raise ValidationError(f"Field '{field}' is not numeric.", field=field)
+            except (InvalidOperation, ValueError) as exc:
+                raise ValidationError(f"Field '{field}' is not numeric.", field=field) from exc
             if num < lo or num > hi:
                 raise ValidationError(
                     f"Invalid vessel dimension '{field}'={num} "

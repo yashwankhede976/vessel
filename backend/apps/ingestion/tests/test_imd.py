@@ -9,6 +9,7 @@ from decimal import Decimal
 from django.test import TestCase
 
 from apps.catalog.models import Port
+from apps.ingestion.exceptions import SourceConfigError
 from apps.ingestion.models import IngestionRun
 from apps.ingestion.sources.imd import (
     IMDProductConfig,
@@ -218,7 +219,7 @@ class UnavailableAndConfigTests(TestCase):
         self.assertEqual(result.status, IngestionRun.Status.SOURCE_UNAVAILABLE)
 
     def test_invalid_product_raises_config_error(self):
-        with self.assertRaises(Exception):
+        with self.assertRaisesRegex(SourceConfigError, "Unknown IMD product"):
             IMDProductConfig(product="nonsense", url="x", field_map={"a": "b"})
 
     def test_idempotent_reingest(self):

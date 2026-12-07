@@ -6,7 +6,6 @@ network or file I/O.
 """
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any, Iterable
 
 from apps.ingestion.base import FileIngestionSource, RESTIngestionSource
