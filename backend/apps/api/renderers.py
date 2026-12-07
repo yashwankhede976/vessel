@@ -11,7 +11,11 @@ become `data` and pagination is lifted to a top-level `pagination` key.
 Error responses are already shaped by apps.api.exceptions.exception_handler and
 are passed through unchanged.
 """
+import logging
+
 from rest_framework.renderers import JSONRenderer
+
+logger = logging.getLogger("vessel.api")
 
 
 class EnvelopeJSONRenderer(JSONRenderer):
@@ -23,7 +27,22 @@ class EnvelopeJSONRenderer(JSONRenderer):
         status_code = getattr(response, "status_code", 200)
 
         payload = self._wrap(data, status_code)
-        return super().render(payload, accepted_media_type, renderer_context)
+        try:
+            return super().render(payload, accepted_media_type, renderer_context)
+        except ValueError:
+            # Non-finite floats (NaN/inf) are not valid JSON. Without this guard
+            # the error escapes DRF's handler and Django serves an HTML 500 page.
+            logger.exception("Response could not be serialised to JSON")
+            if response is not None:
+                response.status_code = 500
+            safe = {
+                "success": False,
+                "data": None,
+                "errors": [
+                    {"code": "server_error", "detail": "An unexpected error occurred."}
+                ],
+            }
+            return super().render(safe, accepted_media_type, renderer_context)
 
     @staticmethod
     def _wrap(data, status_code):

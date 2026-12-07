@@ -15,6 +15,7 @@ from decimal import Decimal
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+from apps.api.fields import BoundedIntegerField
 
 from apps.catalog.models import Berth, Commodity, Port
 
@@ -95,7 +96,7 @@ class PortSerializer(serializers.ModelSerializer):
     port_type_display = serializers.CharField(
         source="get_port_type_display", read_only=True
     )
-    berth_count = serializers.IntegerField(read_only=True)
+    berth_count = BoundedIntegerField(read_only=True)
 
     class Meta:
         model = Port
@@ -140,7 +141,7 @@ class PortConstraintsSerializer(serializers.ModelSerializer):
     max_draft = serializers.SerializerMethodField()
     max_handling_rate = serializers.SerializerMethodField()
     supported_commodities = serializers.SerializerMethodField()
-    berth_count = serializers.IntegerField(source="berths.count", read_only=True)
+    berth_count = BoundedIntegerField(source="berths.count", read_only=True)
 
     class Meta:
         model = Port

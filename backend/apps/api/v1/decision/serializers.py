@@ -2,16 +2,17 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from apps.api.fields import FiniteFloatField
 
 
 class ScenarioSerializer(serializers.Serializer):
     """Stateless what-if overrides. All optional."""
 
-    freight_change_pct = serializers.FloatField(required=False, allow_null=True)
-    congestion_score = serializers.FloatField(
+    freight_change_pct = FiniteFloatField(required=False, allow_null=True)
+    congestion_score = FiniteFloatField(
         required=False, min_value=0.0, max_value=100.0, allow_null=True
     )
-    vessel_availability = serializers.FloatField(
+    vessel_availability = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
 

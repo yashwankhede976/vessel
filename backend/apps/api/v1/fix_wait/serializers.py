@@ -1,5 +1,6 @@
 """Serializers for the fix-wait endpoint (v1)."""
 from rest_framework import serializers
+from apps.api.fields import BoundedIntegerField, FiniteFloatField
 
 
 class FixWaitRequestSerializer(serializers.Serializer):
@@ -17,24 +18,24 @@ class FixWaitRequestSerializer(serializers.Serializer):
     forecast_30d = serializers.DecimalField(
         max_digits=12, decimal_places=2, required=False, allow_null=True
     )
-    confidence_7d = serializers.FloatField(
+    confidence_7d = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
-    confidence_14d = serializers.FloatField(
+    confidence_14d = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
-    confidence_30d = serializers.FloatField(
+    confidence_30d = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
-    days_to_deadline = serializers.IntegerField(
+    days_to_deadline = BoundedIntegerField(
         required=False, min_value=0, allow_null=True
     )
-    vessel_availability = serializers.FloatField(
+    vessel_availability = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
-    congestion_score = serializers.FloatField(
+    congestion_score = FiniteFloatField(
         required=False, min_value=0.0, max_value=100.0, allow_null=True
     )
-    freight_volatility = serializers.FloatField(
+    freight_volatility = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )

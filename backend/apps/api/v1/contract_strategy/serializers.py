@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from apps.api.fields import FiniteFloatField
 
 
 class SpotVsContractRequestSerializer(serializers.Serializer):
@@ -13,7 +14,7 @@ class SpotVsContractRequestSerializer(serializers.Serializer):
     cargo_tonnes = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("1"), required=True
     )
-    freight_volatility = serializers.FloatField(
+    freight_volatility = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
     base_demurrage_cost = serializers.DecimalField(
@@ -24,7 +25,7 @@ class SpotVsContractRequestSerializer(serializers.Serializer):
         max_digits=16, decimal_places=2, min_value=Decimal("0"),
         required=False, allow_null=True,
     )
-    congestion_score = serializers.FloatField(
+    congestion_score = FiniteFloatField(
         required=False, min_value=0.0, max_value=100.0, allow_null=True
     )
     currency = serializers.CharField(required=False, default="USD")
@@ -39,10 +40,10 @@ class ContractPortfolioRequestSerializer(serializers.Serializer):
     spot_freight_per_tonne = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("0"), required=True
     )
-    market_pressure_index = serializers.FloatField(
+    market_pressure_index = FiniteFloatField(
         required=False, min_value=0.0, max_value=100.0, allow_null=True
     )
-    freight_volatility = serializers.FloatField(
+    freight_volatility = FiniteFloatField(
         required=False, min_value=0.0, max_value=1.0, allow_null=True
     )
     currency = serializers.CharField(required=False, default="USD")

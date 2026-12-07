@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from apps.api.fields import BoundedIntegerField, FiniteFloatField
 
 
 class CandidateVoyageSerializer(serializers.Serializer):
@@ -18,7 +19,7 @@ class CandidateVoyageSerializer(serializers.Serializer):
     capacity_tonnes = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=True
     )
-    max_voyages = serializers.IntegerField(required=False, min_value=0, default=1)
+    max_voyages = BoundedIntegerField(required=False, min_value=0, default=1)
     feasible_in_laycan = serializers.BooleanField(required=False, default=True)
     is_compatible = serializers.BooleanField(required=False, default=True)
 
@@ -36,21 +37,21 @@ class OptimizationRequestSerializer(serializers.Serializer):
     )
     currency = serializers.CharField(required=False, default="USD")
     destination_capacity = serializers.DictField(
-        child=serializers.FloatField(), required=False
+        child=FiniteFloatField(), required=False
     )
     origin_min_tonnes = serializers.DictField(
-        child=serializers.FloatField(), required=False
+        child=FiniteFloatField(), required=False
     )
     origin_max_tonnes = serializers.DictField(
-        child=serializers.FloatField(), required=False
+        child=FiniteFloatField(), required=False
     )
     contract_min_voyages = serializers.DictField(
-        child=serializers.IntegerField(), required=False
+        child=BoundedIntegerField(), required=False
     )
     contract_max_voyages = serializers.DictField(
-        child=serializers.IntegerField(), required=False
+        child=BoundedIntegerField(), required=False
     )
-    time_limit_ms = serializers.IntegerField(
+    time_limit_ms = BoundedIntegerField(
         required=False, min_value=100, max_value=60000, default=5000
     )
 

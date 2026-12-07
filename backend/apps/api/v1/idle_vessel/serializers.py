@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from apps.api.fields import BoundedIntegerField
 
 
 class EmploymentOpportunitySerializer(serializers.Serializer):
@@ -21,7 +22,7 @@ class EmploymentOpportunitySerializer(serializers.Serializer):
         max_digits=10, decimal_places=2, min_value=Decimal("0"),
         required=False, allow_null=True,
     )
-    discharge_port_id = serializers.IntegerField(required=False, allow_null=True)
+    discharge_port_id = BoundedIntegerField(required=False, allow_null=True)
     commodity = serializers.CharField(required=False, allow_null=True, allow_blank=True)
     port_cost = serializers.DecimalField(
         max_digits=14, decimal_places=2, min_value=Decimal("0"),
@@ -36,7 +37,7 @@ class EmploymentOpportunitySerializer(serializers.Serializer):
 class IdleVesselRequestSerializer(serializers.Serializer):
     """Rank next-voyage opportunities for an open vessel."""
 
-    vessel_id = serializers.IntegerField(required=True)
+    vessel_id = BoundedIntegerField(required=True)
     opportunities = EmploymentOpportunitySerializer(many=True)
     currency = serializers.CharField(required=False, default="USD")
 

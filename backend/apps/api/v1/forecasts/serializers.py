@@ -7,6 +7,7 @@ sections rather than mapping one model.
 from __future__ import annotations
 
 from rest_framework import serializers
+from apps.api.fields import BoundedIntegerField
 
 from apps.catalog.models import Vessel
 from apps.operations.models import FreightForecast
@@ -24,7 +25,7 @@ class FreightForecastQuerySerializer(serializers.Serializer):
         choices=FreightForecast.Horizon.choices, required=False
     )
     # How many days of history to include (bounded).
-    history_days = serializers.IntegerField(
+    history_days = BoundedIntegerField(
         required=False, min_value=1, max_value=730, default=180
     )
 

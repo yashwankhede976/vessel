@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from apps.api.fields import BoundedIntegerField
 
 
 class AlternativePortRequestSerializer(serializers.Serializer):
@@ -13,7 +14,7 @@ class AlternativePortRequestSerializer(serializers.Serializer):
         max_digits=12, decimal_places=2, min_value=Decimal("1"), required=True
     )
     commodity = serializers.CharField(required=True)
-    vessel_id = serializers.IntegerField(required=False, allow_null=True)
+    vessel_id = BoundedIntegerField(required=False, allow_null=True)
     bunker_price_per_tonne = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("0"),
         required=False, allow_null=True,
