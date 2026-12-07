@@ -13,7 +13,7 @@ For the product vision, requirements, architecture, data sources, and workflow, 
 ```
 vessel/
 ├── frontend/     # React + TypeScript SPA (Vite, React Router) — deployed independently
-├── backend/      # Django + DRF API (health check only for now)
+├── backend/      # Django + DRF API: decision engine, analytics, ingestion, alerts, chat
 ├── ml/           # ML layer (forecasting/ETA/demurrage) — pure computation, no Django
 ├── data/         # versioned datasets & manifests (raw/processed are git-ignored)
 ├── docs/         # specification, architecture, data sources, workflow
@@ -28,7 +28,9 @@ Each major directory has its own README with details.
 
 ## Prerequisites
 
-- Python 3.12+ and pip (backend, ML)
+- Backend: Python 3.12 (what the Docker image uses); the suite is also verified on 3.14
+- ML layer: Python 3.13 (3.14 is not supported by its scientific stack)
+- pip
 - Node.js 20+ and npm (frontend)
 - Optionally Docker + Docker Compose, and PostgreSQL/PostGIS for the full stack
 
@@ -103,10 +105,22 @@ All configuration and secrets come from environment variables. Copy `.env.exampl
 
 ## Status
 
-Demo-ready (verified). Test suites currently pass: **backend 478**, **frontend 21**, **ML 43**. `docker compose -f docker/docker-compose.yml up --build` brings up db + backend + frontend and they communicate (backend runs migrations and seeds ports on startup). See the honest, verified state and known limitations in:
+Demo-ready (verified). Test suites currently pass: **backend 649**, **frontend 40**, **ML 43**. `docker compose -f docker/docker-compose.yml up --build` brings up db + backend + frontend and they communicate (backend runs migrations and seeds ports, vessels and routes on startup). See the honest, verified state and known limitations in:
 
 - [`docs/FINAL_TEST_REPORT.md`](./docs/FINAL_TEST_REPORT.md) — test counts, Docker status, limitations
 - [`docs/SIH_DEMO_CHECKLIST.md`](./docs/SIH_DEMO_CHECKLIST.md) — step-by-step demo
 - [`docs/SIH_INNOVATION_POINTS.md`](./docs/SIH_INNOVATION_POINTS.md) — what is novel and why
 
-**Known limitations:** API read endpoints are intentionally public (no auth/RBAC yet); several inputs are SYNTHETIC/seed data for the demo; forecasts are model output, not measured. Do not claim functionality beyond what these docs verify.
+**Known limitations:** the API is intentionally public (no auth/RBAC yet; compute and chat endpoints are rate-limited); several inputs are SYNTHETIC/seed data for the demo; forecasts are model output, not measured. A fresh database holds **no freight data**, so decisions use a labelled planning default until you load real forecasts (`import_freight_forecasts`) or opt into clearly-labelled synthetic demo data (`python manage.py seed_demo_forecasts --synthetic`). Do not claim functionality beyond what these docs verify.
+
+## Operations
+
+```bash
+python manage.py run_scheduler --once        # refresh keyless sources, then raise alerts
+python manage.py run_scheduler               # same, every hour (see --interval/--sources)
+python manage.py evaluate_alerts             # alert sweep only (cron-friendly)
+python manage.py seed_demo_forecasts --synthetic   # opt-in SYNTHETIC demo freight data
+```
+
+The scheduler is also available in Docker: `docker compose -f docker/docker-compose.yml --profile scheduler up`.
+See [`docs/DEFECT_RESOLUTION.md`](./docs/DEFECT_RESOLUTION.md) for the audit log and what remains open.
