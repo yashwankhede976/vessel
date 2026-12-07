@@ -29,6 +29,11 @@ class SpotVsContractRequestSerializer(serializers.Serializer):
         required=False, min_value=0.0, max_value=100.0, allow_null=True
     )
     currency = CurrencyCodeField(required=False, default="USD")
+    # Expected market move until shipment as a fraction (-0.05 = -5%). Omit when
+    # there is no forecast: the comparison then assumes flat rates and says so.
+    expected_market_move_pct = FiniteFloatField(
+        required=False, min_value=-0.9, max_value=5.0, allow_null=True
+    )
 
 
 class ContractPortfolioRequestSerializer(serializers.Serializer):

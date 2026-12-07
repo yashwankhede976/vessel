@@ -78,6 +78,17 @@ DEMURRAGE_MULTIPLIER = {
     "MULTI_VOYAGE": 0.75,
 }
 
+# Expected market move (fraction, e.g. -0.05 = rates expected to fall 5%) over
+# the period until the cargo ships. A committed rate is LOCKED, so it does not
+# follow the market; the uncommitted (exposed) share does. The strategy's freight
+# rate is therefore:  spot * freight_multiplier * (1 + volatility_exposure * move)
+# SPOT (exposure 1.0) pays the full market move; MULTI_VOYAGE (0.15) almost none.
+# With move = 0 (no forecast) this reduces to the plain committed-rate discount,
+# i.e. longer commitments always win - which is why the result states the
+# assumption it used instead of presenting it as a market view.
+MIN_MARKET_MOVE = -0.9
+MAX_MARKET_MOVE = 5.0
+
 # Risk-adjustment: the recommended strategy minimizes cost * (1 + RISK_AVERSION *
 # risk_score). A documented, mild risk aversion so a slightly cheaper but much
 # riskier strategy does not automatically win.
@@ -119,6 +130,9 @@ class SpotVsContractInput:
     non_freight_cost: Optional[Decimal] = None
     congestion_score: Optional[float] = None
     currency: str = DEFAULT_CURRENCY
+    # Expected change in market freight until shipment (fraction; negative =
+    # falling). None = no forecast available -> assumed flat (0).
+    expected_market_move_pct: Optional[float] = None
 
     def __post_init__(self):
         self.spot_freight_per_tonne = _dec(self.spot_freight_per_tonne)
@@ -166,6 +180,10 @@ class SpotVsContractResult:
     reason: str
     options: list[StrategyOption]   # all strategies, cheapest risk-adjusted first
     currency: str
+    # Market move the comparison assumed (0.0 when no forecast was supplied) and
+    # whether it came from the caller or is the flat default.
+    assumed_market_move: float = 0.0
+    market_move_supplied: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -176,6 +194,8 @@ class SpotVsContractResult:
             "reason": self.reason,
             "options": [o.to_dict() for o in self.options],
             "currency": self.currency,
+            "assumed_market_move": self.assumed_market_move,
+            "market_move_supplied": self.market_move_supplied,
         }
 
 
@@ -186,6 +206,11 @@ def _validate(inp: SpotVsContractInput) -> None:
         raise SpotVsContractError("cargo_tonnes must be positive.")
     if inp.freight_volatility is not None and not (0.0 <= inp.freight_volatility <= 1.0):
         raise SpotVsContractError("freight_volatility must be within [0, 1].")
+    move = inp.expected_market_move_pct
+    if move is not None and not (MIN_MARKET_MOVE <= move <= MAX_MARKET_MOVE):
+        raise SpotVsContractError(
+            f"expected_market_move_pct must be within [{MIN_MARKET_MOVE}, {MAX_MARKET_MOVE}]."
+        )
 
 
 def compare_strategies(inp: SpotVsContractInput) -> SpotVsContractResult:
@@ -195,9 +220,17 @@ def compare_strategies(inp: SpotVsContractInput) -> SpotVsContractResult:
     other = inp.non_freight_cost or Decimal("0")
     base_dem = inp.base_demurrage_cost or Decimal("0")
 
+    move = inp.expected_market_move_pct if inp.expected_market_move_pct is not None else 0.0
+
     options: list[StrategyOption] = []
     for strat in STRATEGIES:
-        freight_pt = _money(inp.spot_freight_per_tonne * Decimal(str(FREIGHT_MULTIPLIER[strat])))
+        # Locked rate, plus the share of the market move the strategy stays exposed to.
+        market_factor = Decimal("1") + Decimal(str(VOLATILITY_EXPOSURE[strat])) * Decimal(str(move))
+        freight_pt = _money(
+            inp.spot_freight_per_tonne
+            * Decimal(str(FREIGHT_MULTIPLIER[strat]))
+            * market_factor
+        )
         freight_cost = _money(freight_pt * inp.cargo_tonnes)
         demurrage = _money(base_dem * Decimal(str(DEMURRAGE_MULTIPLIER[strat])))
         total = _money(freight_cost + demurrage + other)
@@ -244,7 +277,7 @@ def compare_strategies(inp: SpotVsContractInput) -> SpotVsContractResult:
     most_expensive_total = max(o.total_cost for o in options)
     savings = _money(most_expensive_total - best.total_cost)
 
-    reason = _build_reason(best, options)
+    reason = _build_reason(best, options, move, inp.expected_market_move_pct is not None)
 
     return SpotVsContractResult(
         recommended_strategy=best.strategy,
@@ -254,14 +287,28 @@ def compare_strategies(inp: SpotVsContractInput) -> SpotVsContractResult:
         reason=reason,
         options=options,
         currency=cur,
+        assumed_market_move=move,
+        market_move_supplied=inp.expected_market_move_pct is not None,
     )
 
 
-def _build_reason(best: StrategyOption, options: list[StrategyOption]) -> str:
+def _build_reason(
+    best: StrategyOption,
+    options: list[StrategyOption],
+    move: float = 0.0,
+    supplied: bool = False,
+) -> str:
     parts = [
         f"{best.strategy} has the lowest risk-adjusted cost "
         f"({best.risk_adjusted_cost} {best.currency}; total {best.total_cost})."
     ]
+    if supplied:
+        parts.append(f"Assumes the market moves {move * 100:+.1f}% before shipment.")
+    else:
+        parts.append(
+            "No market-move forecast was supplied, so rates are assumed flat and the "
+            "committed-rate discount alone drives the ranking."
+        )
     if best.strategy == "SPOT":
         parts.append(
             "Spot keeps full flexibility but leaves full exposure to freight "

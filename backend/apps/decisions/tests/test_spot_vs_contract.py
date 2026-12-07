@@ -66,3 +66,55 @@ def test_missing_optional_inputs_ok():
         SpotVsContractInput(spot_freight_per_tonne="20", cargo_tonnes="10000")
     )
     assert r.recommended_strategy in STRATEGIES
+
+
+# --- D8: the comparison must respond to the expected market move -------------
+def _compare(move=None, **over):
+    from apps.decisions.services.spot_vs_contract import SpotVsContractInput, compare_strategies
+
+    kwargs = dict(
+        spot_freight_per_tonne=Decimal("22"), cargo_tonnes=Decimal("75000"),
+        freight_volatility=0.4, congestion_score=40, expected_market_move_pct=move,
+    )
+    kwargs.update(over)
+    return compare_strategies(SpotVsContractInput(**kwargs))
+
+
+def test_flat_or_rising_market_favours_committing():
+    for move in (None, 0.0, 0.05, 0.2):
+        assert _compare(move).recommended_strategy == "MULTI_VOYAGE", move
+
+
+def test_a_large_expected_fall_favours_spot():
+    for move in (-0.3, -0.5):
+        assert _compare(move).recommended_strategy == "SPOT", move
+
+
+def test_the_winner_is_not_predetermined():
+    winners = {_compare(m).recommended_strategy for m in (None, -0.5, -0.3, 0.2)}
+    assert len(winners) > 1
+
+
+def test_result_states_the_market_assumption_it_used():
+    flat = _compare(None)
+    assert flat.market_move_supplied is False and flat.assumed_market_move == 0.0
+    assert "assumed flat" in flat.reason
+    given = _compare(-0.3)
+    assert given.market_move_supplied is True and given.assumed_market_move == -0.3
+    assert "-30.0%" in given.reason
+    assert given.to_dict()["assumed_market_move"] == -0.3
+
+
+def test_zero_move_matches_the_legacy_cost():
+    """move=None and move=0 must give identical numbers (back-compat)."""
+    a, b = _compare(None), _compare(0.0)
+    assert [str(o.total_cost) for o in a.options] == [str(o.total_cost) for o in b.options]
+
+
+def test_out_of_range_move_is_rejected():
+    import pytest as _pytest
+    from apps.decisions.services.spot_vs_contract import SpotVsContractError
+
+    for bad in (-0.95, 5.5):
+        with _pytest.raises(SpotVsContractError):
+            _compare(bad)

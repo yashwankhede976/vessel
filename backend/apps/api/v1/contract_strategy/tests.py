@@ -45,3 +45,25 @@ class ContractStrategyApiTests(APITestCase):
             "market_pressure_index": 80,
         }, format="json")
         self.assertEqual(resp.json()["data"]["regime"], "tight")
+
+
+class SpotVsContractMarketMoveApiTests(APITestCase):
+    """D8: the endpoint accepts an expected market move and reports its use."""
+
+    def _post(self, **extra):
+        body = {"spot_freight_per_tonne": "22", "cargo_tonnes": "75000",
+                "freight_volatility": 0.4, "congestion_score": 40}
+        body.update(extra)
+        return self.client.post(reverse("v1:contract_strategy:compare"), body, format="json")
+
+    def test_falling_market_changes_the_recommendation(self):
+        flat = self._post().json()["data"]
+        falling = self._post(expected_market_move_pct=-0.3).json()["data"]
+        self.assertEqual(flat["recommended_strategy"], "MULTI_VOYAGE")
+        self.assertEqual(falling["recommended_strategy"], "SPOT")
+        self.assertFalse(flat["market_move_supplied"])
+        self.assertTrue(falling["market_move_supplied"])
+
+    def test_out_of_range_move_is_a_400(self):
+        resp = self._post(expected_market_move_pct=9)
+        self.assertEqual(resp.status_code, 400)
