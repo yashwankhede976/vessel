@@ -24,7 +24,11 @@ from apps.decisions.services.conversation_store import (
 from apps.decisions.services.decision_engine import DecisionError
 from apps.decisions.services.landed_cost import LandedCostError
 
-from .serializers import ChatRequestSerializer
+from .serializers import (
+    ChatRequestSerializer,
+    ChatResetResponseSerializer,
+    ChatResponseSerializer,
+)
 
 
 def _error(detail: str, code: str = "invalid_request", http=status.HTTP_400_BAD_REQUEST) -> Response:
@@ -47,6 +51,7 @@ class ChatView(APIView):
     @extend_schema(
         summary="AI chatbot (grounded in platform data)",
         request=ChatRequestSerializer,
+        responses=ChatResponseSerializer,
         examples=[
             OpenApiExample(
                 "Fix or wait",
@@ -73,7 +78,7 @@ class ChatView(APIView):
             return _error(str(exc))
         return Response(result.to_dict())
 
-    @extend_schema(summary="Reset a chat conversation")
+    @extend_schema(summary="Reset a chat conversation", responses=ChatResetResponseSerializer)
     def delete(self, request: Request) -> Response:
         conversation_id = request.query_params.get("conversation_id")
         if not conversation_id:

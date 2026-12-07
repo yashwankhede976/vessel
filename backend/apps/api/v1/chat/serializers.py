@@ -35,3 +35,18 @@ class ChatRequestSerializer(serializers.Serializer):
         if not value.strip():
             raise serializers.ValidationError("message cannot be empty.")
         return value
+
+
+class ChatResponseSerializer(serializers.Serializer):
+    """Documented shape of a chat answer (see ChatResult.to_dict)."""
+
+    conversation_id = serializers.CharField()
+    answer = serializers.CharField()
+    sources = serializers.ListField(child=serializers.CharField())
+    data_used = serializers.ListField(child=serializers.CharField())
+    confidence = serializers.FloatField(allow_null=True)
+
+
+class ChatResetResponseSerializer(serializers.Serializer):
+    conversation_id = serializers.CharField()
+    reset = serializers.BooleanField()

@@ -60,15 +60,15 @@ class RouteSerializer(serializers.ModelSerializer):
     def _load_port(self, route: Route):
         return getattr(route.origin, "load_port", None)
 
-    def get_origin_port_name(self, route: Route):
+    def get_origin_port_name(self, route: Route) -> str | None:
         lp = self._load_port(route)
         return lp.name if lp else None
 
-    def get_origin_latitude(self, route: Route):
+    def get_origin_latitude(self, route: Route) -> str | None:
         lp = self._load_port(route)
         return str(lp.latitude) if lp else None
 
-    def get_origin_longitude(self, route: Route):
+    def get_origin_longitude(self, route: Route) -> str | None:
         lp = self._load_port(route)
         return str(lp.longitude) if lp else None
 
