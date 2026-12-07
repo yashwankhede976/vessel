@@ -130,9 +130,23 @@ class ChatApiTests(APITestCase):
 
     # ---- conversation reset ----
     def test_reset_conversation(self):
-        resp = self.client.delete(self._url() + "?conversation_id=xyz")
+        cid = "5f0d7c1e-8a3b-4c2d-9e1f-0a1b2c3d4e5f"
+        resp = self.client.delete(self._url() + f"?conversation_id={cid}")
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertTrue(resp.json()["data"]["reset"])
+
+    def test_reset_rejects_non_uuid_id(self):
+        resp = self.client.delete(self._url() + "?conversation_id=xyz")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_post_rejects_non_uuid_conversation_id(self):
+        """Client-chosen ids ('1', 'admin') could collide with other users."""
+        for bad in ("1", "admin", "../etc/passwd", "x" * 64):
+            with self.subTest(bad=bad):
+                resp = self.client.post(
+                    self._url(), {"message": "hello", "conversation_id": bad}, format="json"
+                )
+                self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_reset_requires_conversation_id(self):
         resp = self.client.delete(self._url())

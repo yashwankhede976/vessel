@@ -3,6 +3,11 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from apps.decisions.services.conversation_store import (
+    InvalidConversationId,
+    normalize_conversation_id,
+)
+
 MAX_MESSAGE_LEN = 2000
 
 
@@ -17,6 +22,14 @@ class ChatRequestSerializer(serializers.Serializer):
         max_length=64, required=False, allow_blank=True
     )
     context = serializers.DictField(required=False)
+
+    def validate_conversation_id(self, value: str) -> str:
+        if not value:
+            return ""
+        try:
+            return normalize_conversation_id(value)
+        except InvalidConversationId as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
     def validate_message(self, value: str) -> str:
         if not value.strip():

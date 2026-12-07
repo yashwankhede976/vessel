@@ -26,6 +26,7 @@ from typing import Any, Optional
 
 from django.conf import settings
 
+from . import conversation_store
 from .decision_engine import (
     DecisionError,
     DecisionRequest,
@@ -107,13 +108,11 @@ SYSTEM_PROMPT = (
     "missing rather than guessing. Keep answers concise and decision-oriented."
 )
 
-# Simple in-process conversation store: conversation_id -> list of turns.
-# Each turn is {"role": "user"|"assistant", "content": str}. Bounded per convo.
-_CONVERSATIONS: dict[str, list[dict[str, str]]] = {}
-# Last resolved lane per conversation, so follow-ups ("which is cheaper?")
-# inherit the prior origin/destination/comparison.
-_LANES: dict[str, dict] = {}
-_MAX_TURNS = 20
+# Conversation memory (turns + the last resolved lane, so follow-ups such as
+# "which is cheaper?" inherit the prior origin/destination) lives in the Django
+# cache via conversation_store: bounded by TTL, shared across workers when
+# CACHE_URL is a shared backend. Each turn is
+# {"role": "user"|"assistant", "content": str}.
 
 
 @dataclass
@@ -453,15 +452,21 @@ def answer_chat(
     otherwise a deterministic grounded fallback. Raises DecisionError only for
     genuinely invalid grounding inputs (the caller maps that to HTTP 400).
     """
-    conversation_id = conversation_id or str(uuid.uuid4())
-    history = _CONVERSATIONS.setdefault(conversation_id, [])
-    prev_lane = _LANES.get(conversation_id)
+    # Ids are capability tokens: accept only UUIDs, otherwise mint a fresh one.
+    if conversation_id:
+        conversation_id = conversation_store.normalize_conversation_id(conversation_id)
+    else:
+        conversation_id = str(uuid.uuid4())
+    state = conversation_store.load(conversation_id)
+    history = state["turns"]
+    prev_lane = state["lane"]
 
     # 1. Scope gate: reject anything outside Indian bulk-cargo freight/chartering.
     #    A follow-up on an existing conversation lane stays in scope.
     if not _is_in_scope(message, context or {}) and prev_lane is None:
         history.append({"role": "user", "content": message})
         history.append({"role": "assistant", "content": OUT_OF_SCOPE_MESSAGE})
+        conversation_store.save(conversation_id, state)
         return ChatResult(
             conversation_id=conversation_id,
             answer=OUT_OF_SCOPE_MESSAGE,
@@ -479,6 +484,7 @@ def answer_chat(
     except DecisionError:
         history.append({"role": "user", "content": message})
         history.append({"role": "assistant", "content": DATA_UNAVAILABLE_MESSAGE})
+        conversation_store.save(conversation_id, state)
         return ChatResult(
             conversation_id=conversation_id,
             answer=DATA_UNAVAILABLE_MESSAGE,
@@ -490,7 +496,7 @@ def answer_chat(
 
     grounding = _compact_grounding(decision, lane)
     # Remember the lane for the next follow-up in this conversation.
-    _LANES[conversation_id] = lane
+    state["lane"] = lane
 
     llm_text = _openai_phrase(message, grounding, history)
     used_llm = llm_text is not None
@@ -499,8 +505,7 @@ def answer_chat(
     # Record the turn (bounded).
     history.append({"role": "user", "content": message})
     history.append({"role": "assistant", "content": answer_text})
-    if len(history) > _MAX_TURNS:
-        del history[: len(history) - _MAX_TURNS]
+    conversation_store.save(conversation_id, state)
 
     # `sources` = the platform engines that produced the grounding.
     sources = [
@@ -523,5 +528,5 @@ def answer_chat(
 
 
 def reset_conversation(conversation_id: str) -> None:
-    _CONVERSATIONS.pop(conversation_id, None)
-    _LANES.pop(conversation_id, None)
+    """Forget a conversation. Raises InvalidConversationId for a non-UUID id."""
+    conversation_store.reset(conversation_store.normalize_conversation_id(conversation_id))

@@ -102,6 +102,15 @@ DATABASES = {
     )
 }
 
+# Cache: holds throttle counters and chatbot conversation memory. The default is
+# per-process memory, which is fine for `runserver` but NOT shared between
+# gunicorn workers. Set CACHE_URL to a shared backend in deployment, e.g.
+#   filecache:///tmp/vessel-cache            (single host, several workers)
+#   rediscache://redis-host:6379/1           (multi-host; needs `pip install redis`)
+CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://vessel")}
+# Chat conversations expire this many seconds after their last message.
+CHAT_CONVERSATION_TTL = env.int("CHAT_CONVERSATION_TTL", default=3600)
+
 # Cross-origin for the separately deployed frontend.
 CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
 

@@ -17,6 +17,10 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.decisions.services.chatbot import answer_chat, reset_conversation
+from apps.decisions.services.conversation_store import (
+    InvalidConversationId,
+    normalize_conversation_id,
+)
 from apps.decisions.services.decision_engine import DecisionError
 from apps.decisions.services.landed_cost import LandedCostError
 
@@ -74,5 +78,9 @@ class ChatView(APIView):
         conversation_id = request.query_params.get("conversation_id")
         if not conversation_id:
             return _error("conversation_id is required to reset.")
+        try:
+            conversation_id = normalize_conversation_id(conversation_id)
+        except InvalidConversationId as exc:
+            return _error(str(exc))
         reset_conversation(conversation_id)
         return Response({"conversation_id": conversation_id, "reset": True})

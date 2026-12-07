@@ -37,6 +37,13 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://vessel:changeme@db:5432/vessel}
       # Allow the Dockerized frontend (8080) and the local Vite dev server (5173).
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      # Shared cache for chat memory + throttle counters. gunicorn runs several
+      # workers, so per-process memory would split them; a file cache on the same
+      # host is shared. Use a rediscache:// URL for multi-host deployments.
+      CACHE_URL: ${CACHE_URL:-filecache:///tmp/vessel-cache}
+      # Number of trusted reverse proxies in front of the API (0 = ignore
+      # X-Forwarded-For when identifying clients for rate limiting).
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
       # Enable PostGIS geospatial columns when running on the postgis image.
       USE_POSTGIS: ${USE_POSTGIS:-false}
       # OpenAI (AI chatbot) — passed from the host .env; BACKEND ONLY, never
