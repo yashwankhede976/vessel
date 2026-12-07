@@ -147,3 +147,67 @@ class DecisionApiTests(APITestCase):
         self.assertEqual(data["freight_forecast"]["band"]["mid"], "16.50")
         # Total cost is grounded in the working rate, not zero.
         self.assertNotEqual(data["total_landed_cost"]["amount"], "0.00")
+
+
+class DecisionScenarioBoundsTests(APITestCase):
+    """Out-of-range scenarios must be a clean 400, never a 500 (D3)."""
+
+    # Reuse the fixtures/helpers of DecisionApiTests without re-running its tests.
+    setUpTestData = DecisionApiTests.__dict__["setUpTestData"]
+    _url = DecisionApiTests._url
+    _body = DecisionApiTests._body
+
+    def _post(self, pct):
+        return self.client.post(
+            self._url(), self._body(scenario={"freight_change_pct": pct}), format="json"
+        )
+
+    def test_extreme_negative_change_is_400(self):
+        for pct in (-100, -200, -1e6):
+            with self.subTest(pct=pct):
+                resp = self._post(pct)
+                self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("application/json", resp["Content-Type"])
+
+    def test_extreme_positive_change_is_400(self):
+        for pct in (501, 1e308):
+            with self.subTest(pct=pct):
+                self.assertEqual(self._post(pct).status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_boundary_values_are_accepted_and_rate_stays_positive(self):
+        for pct in (-90, 0, 500):
+            with self.subTest(pct=pct):
+                resp = self._post(pct)
+                self.assertEqual(resp.status_code, status.HTTP_200_OK)
+                rate = resp.json()["data"]["freight_forecast"]["working_rate"]
+                self.assertGreater(Decimal(rate), 0)
+
+
+class DecisionEngineErrorTranslationTests(APITestCase):
+    """Engine input errors must surface as DecisionError, not bubble as 500s."""
+
+    def test_engine_value_errors_become_decision_errors(self):
+        from datetime import date as _d
+        from unittest import mock
+
+        from apps.decisions.services import decision_engine as de
+        from apps.decisions.services.fix_wait import FixWaitError
+        from apps.decisions.services.spot_vs_contract import SpotVsContractError
+
+        req = de.DecisionRequest(
+            commodity="Coal", cargo_tonnes="1000", origin="A", destination="B",
+            laycan_start=_d(2030, 1, 1), laycan_end=_d(2030, 1, 5),
+        )
+        for exc in (FixWaitError("x"), SpotVsContractError("y"), ArithmeticError("z")):
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(de, "_evaluate_decision", side_effect=exc):
+                    with self.assertRaises(de.DecisionError):
+                        de.evaluate_decision(req)
+
+    def test_non_positive_rate_is_rejected_not_defaulted(self):
+        from apps.decisions.services import decision_engine as de
+
+        with self.assertRaises(de.DecisionError):
+            de._positive_rate(Decimal("0"))
+        self.assertEqual(de._positive_rate(None), de.DEFAULT_SPOT_RATE)
+        self.assertEqual(de._positive_rate(Decimal("5")), Decimal("5"))

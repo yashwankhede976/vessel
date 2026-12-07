@@ -39,16 +39,25 @@ from apps.catalog.models import Vessel
 from apps.operations.models import FreightForecast
 
 from .recommendations import (
+    RecommendationError,
     RecommendationRequest,
     RecommendationResult,
     _market_freight_band,
     _resolve_route,
     recommend_vessels,
 )
-from .market_pressure import MarketPressureInput, compute_market_pressure
-from .spot_vs_contract import SpotVsContractInput, compare_strategies
+from .market_pressure import (
+    MarketPressureError,
+    MarketPressureInput,
+    compute_market_pressure,
+)
+from .spot_vs_contract import (
+    SpotVsContractError,
+    SpotVsContractInput,
+    compare_strategies,
+)
 from .risk_engine import RiskInput, score_risk
-from .fix_wait import FixWaitInput, decide_fix_wait
+from .fix_wait import FixWaitError, FixWaitInput, decide_fix_wait
 from .voyage_economics import (
     VoyageEconomicsError,
     VoyageEconomicsInput,
@@ -195,6 +204,20 @@ def _apply_freight_change(rate: Optional[Decimal], pct: Optional[float]) -> Opti
     return (rate * (Decimal("1") + Decimal(str(pct)) / Decimal("100"))).quantize(Decimal("0.01"))
 
 
+def _positive_rate(rate: Optional[Decimal]) -> Decimal:
+    """Working rate for downstream engines.
+
+    Only a MISSING rate falls back to the documented planning default. A rate
+    that is present but not positive is an invalid request (e.g. a scenario that
+    wipes out freight), not "missing data" - it must never be silently replaced.
+    """
+    if rate is None:
+        return DEFAULT_SPOT_RATE
+    if rate <= 0:
+        raise DecisionError("Freight rate must stay positive after applying the scenario.")
+    return rate
+
+
 def _lane_freight_band(route):
     """Latest freight band for the LANE at any vessel type (fallback).
 
@@ -229,8 +252,28 @@ def _freight_model_version() -> dict:
     }
 
 
+# Input-validation errors raised by the composed engines. They describe a bad
+# request, so they are surfaced as DecisionError (HTTP 400), never as a 500.
+_ENGINE_INPUT_ERRORS = (
+    FixWaitError,
+    SpotVsContractError,
+    RecommendationError,
+    MarketPressureError,
+    ArithmeticError,  # decimal.InvalidOperation / OverflowError on extreme values
+)
+
+
 def evaluate_decision(req: DecisionRequest) -> DecisionResult:
     """Compose the engines into a single, explainable decision."""
+    try:
+        return _evaluate_decision(req)
+    except DecisionError:
+        raise
+    except _ENGINE_INPUT_ERRORS as exc:
+        raise DecisionError(str(exc) or "Invalid decision request.") from exc
+
+
+def _evaluate_decision(req: DecisionRequest) -> DecisionResult:
     if req.cargo_tonnes is None or req.cargo_tonnes <= 0:
         raise DecisionError("cargo_tonnes must be positive.")
     if req.laycan_end < req.laycan_start:
@@ -294,6 +337,8 @@ def evaluate_decision(req: DecisionRequest) -> DecisionResult:
         **_freight_model_version(),
     }
 
+    effective_rate = _positive_rate(working_rate)
+
     # --- 3. Market pressure (scenario congestion feeds it) ---
     congestion_score = scenario.congestion_score
     if congestion_score is None and top is not None:
@@ -326,7 +371,7 @@ def evaluate_decision(req: DecisionRequest) -> DecisionResult:
     # --- 5. Contract strategy (spot vs short/medium/multi-voyage) ---
     strategy = compare_strategies(
         SpotVsContractInput(
-            spot_freight_per_tonne=working_rate or DEFAULT_SPOT_RATE,
+            spot_freight_per_tonne=effective_rate,
             cargo_tonnes=req.cargo_tonnes,
             freight_volatility=DEFAULT_FREIGHT_VOLATILITY,
             base_demurrage_cost=(
@@ -344,7 +389,7 @@ def evaluate_decision(req: DecisionRequest) -> DecisionResult:
         days_to_deadline = max(0, (ref - timezone.now().date()).days)
     timing = decide_fix_wait(
         FixWaitInput(
-            current_rate=working_rate or DEFAULT_SPOT_RATE,
+            current_rate=effective_rate,
             forecast_7d=fc_7,
             forecast_14d=fc_14,
             confidence_7d=0.75,

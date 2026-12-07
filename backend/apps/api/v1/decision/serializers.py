@@ -8,7 +8,11 @@ from apps.api.fields import FiniteFloatField
 class ScenarioSerializer(serializers.Serializer):
     """Stateless what-if overrides. All optional."""
 
-    freight_change_pct = FiniteFloatField(required=False, allow_null=True)
+    # Percent change applied to the working freight rate. Bounded so the rate
+    # stays positive (-100% would zero it) and a typo cannot overflow.
+    freight_change_pct = FiniteFloatField(
+        required=False, allow_null=True, min_value=-90.0, max_value=500.0
+    )
     congestion_score = FiniteFloatField(
         required=False, min_value=0.0, max_value=100.0, allow_null=True
     )
