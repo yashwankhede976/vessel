@@ -75,3 +75,22 @@ def test_thresholds_reported_in_drivers():
 def test_zero_rate_raises():
     with pytest.raises(FixWaitError):
         decide_fix_wait(FixWaitInput(current_rate="0"))
+
+
+def test_urgent_deadline_fixes_even_without_a_forecast():
+    """Regression (D19): 1 day left + no forecast used to answer MONITOR."""
+    r = decide_fix_wait(FixWaitInput(current_rate="22", days_to_deadline=1))
+    assert r.decision == "FIX_NOW"
+    assert "no freight forecast" in r.reason
+    assert r.expected_move_pct is None
+
+
+def test_deadline_boundary_without_forecast():
+    at_limit = decide_fix_wait(FixWaitInput(current_rate="22", days_to_deadline=DEADLINE_URGENT_DAYS))
+    beyond = decide_fix_wait(FixWaitInput(current_rate="22", days_to_deadline=DEADLINE_URGENT_DAYS + 1))
+    assert at_limit.decision == "FIX_NOW"
+    assert beyond.decision == "MONITOR"
+
+
+def test_no_forecast_and_no_deadline_still_monitors():
+    assert decide_fix_wait(FixWaitInput(current_rate="22")).decision == "MONITOR"

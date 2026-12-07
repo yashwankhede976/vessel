@@ -200,6 +200,26 @@ def decide_fix_wait(inp: FixWaitInput) -> FixWaitResult:
         },
     }
 
+    # --- No forecast at all: we won't guess a direction, but a deadline does not
+    # wait for data. With no time left the cargo must be fixed regardless of
+    # where the market is heading. ---
+    if (
+        expected_move is None
+        and inp.days_to_deadline is not None
+        and inp.days_to_deadline <= DEADLINE_URGENT_DAYS
+    ):
+        return FixWaitResult(
+            decision=FixWaitDecision.FIX_NOW.value,
+            expected_move_pct=None,
+            effective_confidence=None,
+            drivers=drivers,
+            reason=(
+                f"Deadline in {inp.days_to_deadline}d (<= {DEADLINE_URGENT_DAYS}d urgent "
+                "threshold) and no freight forecast is available: there is no time to "
+                "wait for a directional signal."
+            ),
+        )
+
     # --- No forecast at all -> MONITOR (we won't guess a direction) ---
     if expected_move is None:
         return FixWaitResult(
