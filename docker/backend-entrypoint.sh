@@ -27,5 +27,13 @@ python manage.py seed_vessels || echo "[entrypoint] seed_vessels skipped/failed 
 echo "[entrypoint] seeding trade lanes / voyage routes (idempotent)..."
 python manage.py seed_routes || echo "[entrypoint] seed_routes skipped/failed (non-fatal)"
 
+# Opt-in only: SYNTHETIC freight demo data so the forecast-driven path can be
+# shown without a real dataset. Never on by default; rows are labelled
+# synthetic and decisions built on them are flagged in the API and UI.
+if [ "${SEED_SYNTHETIC_DEMO:-false}" = "true" ]; then
+  echo "[entrypoint] seeding SYNTHETIC freight demo data (SEED_SYNTHETIC_DEMO=true)..."
+  python manage.py seed_demo_forecasts --synthetic || echo "[entrypoint] seed_demo_forecasts skipped/failed (non-fatal)"
+fi
+
 echo "[entrypoint] starting gunicorn..."
 exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3
