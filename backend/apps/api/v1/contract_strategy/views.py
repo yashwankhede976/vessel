@@ -37,6 +37,7 @@ class SpotVsContractView(APIView):
 
     authentication_classes: list = []
     permission_classes: list = []
+    throttle_scope = "compute"
 
     @extend_schema(
         summary="Spot vs contract comparison",
@@ -58,6 +59,7 @@ class ContractPortfolioView(APIView):
 
     authentication_classes: list = []
     permission_classes: list = []
+    throttle_scope = "compute"
 
     @extend_schema(
         summary="Contract portfolio recommendation",

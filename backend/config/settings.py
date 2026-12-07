@@ -140,10 +140,16 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.ScopedRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        # AI chat is the only scoped-throttled endpoint for now. Bounds abuse
-        # and OpenAI spend. Tune via deployment as needed.
+        # AI chat bounds abuse and OpenAI spend. Tune via deployment as needed.
         "chat": env("CHAT_THROTTLE_RATE", default="30/min"),
+        # Compute-heavy decision/analytics endpoints (the API is public).
+        "compute": env("COMPUTE_THROTTLE_RATE", default="120/min"),
     },
+    # Number of trusted reverse proxies in front of the app. 0 (default) means
+    # X-Forwarded-For is IGNORED and the socket address is used, so a client
+    # cannot dodge throttling by rotating that header. Set it to the real proxy
+    # count (e.g. 1 behind a single load balancer) in deployment.
+    "NUM_PROXIES": env.int("TRUSTED_PROXY_COUNT", default=0),
 }
 
 # OpenAPI / documentation (drf-spectacular).

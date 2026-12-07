@@ -53,6 +53,7 @@ class DecisionView(APIView):
 
     authentication_classes: list = []
     permission_classes: list = []
+    throttle_scope = "compute"
 
     @extend_schema(
         summary="Unified chartering decision",

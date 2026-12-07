@@ -40,6 +40,7 @@ class VesselRecommendationView(APIView):
     # Public read-style endpoint, consistent with the rest of the API surface.
     authentication_classes: list = []
     permission_classes: list = []
+    throttle_scope = "compute"
 
     @extend_schema(
         summary="Recommend and rank vessels for a chartering requirement",

@@ -21,6 +21,7 @@ class ETAView(APIView):
 
     authentication_classes: list = []
     permission_classes: list = []
+    throttle_scope = "compute"
 
     @extend_schema(
         summary="Vessel ETA prediction",
