@@ -1,5 +1,6 @@
-import { Navigate, type RouteObject } from "react-router-dom";
+import type { RouteObject } from "react-router-dom";
 import AppLayout from "./components/layout/AppLayout";
+import HomePage from "./pages/HomePage";
 import DashboardPage from "./pages/DashboardPage";
 import DecisionPage from "./pages/DecisionPage";
 import MarketIntelligencePage from "./pages/MarketIntelligencePage";
@@ -18,8 +19,8 @@ import SettingsPage from "./pages/SettingsPage";
 import NotFoundPage from "./pages/NotFoundPage";
 
 /**
- * Application route table. `/` redirects to the dashboard; all app routes render
- * inside AppLayout. Every route consumes the real backend APIs via the api
+ * Application route table. `/` is the Home page and `/dashboard` the data
+ * dashboard; all app routes render inside AppLayout. Every route consumes the real backend APIs via the api
  * client (see src/api). Paths align with navigation.ts.
  */
 export const routes: RouteObject[] = [
@@ -27,7 +28,7 @@ export const routes: RouteObject[] = [
     path: "/",
     element: <AppLayout />,
     children: [
-      { index: true, element: <Navigate to="/dashboard" replace /> },
+      { index: true, element: <HomePage /> },
       { path: "dashboard", element: <DashboardPage /> },
       { path: "decision", element: <DecisionPage /> },
       { path: "market", element: <MarketIntelligencePage /> },

@@ -30,6 +30,7 @@ export default function Sidebar({ open, onNavigate }: SidebarProps) {
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  end={item.to === "/"}
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     isActive ? "sidebar__link sidebar__link--active" : "sidebar__link"

@@ -64,4 +64,38 @@ describe("routing", () => {
       screen.getByRole("button", { name: /Get recommendation/i }),
     ).toBeInTheDocument();
   });
+
+  it("serves the Home page at / (no redirect to the dashboard)", () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <RoutedApp />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/Charter with confidence/i);
+  });
+
+  it("keeps the data dashboard at /dashboard", () => {
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <RoutedApp />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeInTheDocument();
+  });
+
+  it("marks Home active only on /, not on every page", () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/"]}>
+        <RoutedApp />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: /^⌂\s*Home$|Home/ })).toHaveClass("sidebar__link--active");
+    unmount();
+    render(
+      <MemoryRouter initialEntries={["/risk"]}>
+        <RoutedApp />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: /Home/ })).not.toHaveClass("sidebar__link--active");
+  });
 });
