@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { api, useApi } from "../api";
 import { DataLabel } from "../components/domain";
 import type { DataKind } from "../components/domain";
-import { BRAND_NAME, BRAND_TAGLINE } from "../brand";
+import { BRAND_NAME } from "../brand";
 import { formatNumber } from "../lib/format";
 import "./HomePage.css";
 
@@ -99,8 +99,9 @@ export default function HomePage() {
             <span className="home-hero__accent"> not guesswork.</span>
           </h1>
           <p className="home-hero__lead">
-            {BRAND_NAME} turns freight data into explainable chartering decisions for bulk cargo
-            moving into India's East Coast ports. {BRAND_TAGLINE}
+            {BRAND_NAME} turns freight data into explainable chartering decisions: which vessel to
+            take, which contract to choose, and whether to fix now or wait. Built for bulk cargo
+            moving into India's East Coast ports.
           </p>
           <div className="home-hero__actions">
             <Link className="btn btn--primary" to="/decision">Run a decision</Link>

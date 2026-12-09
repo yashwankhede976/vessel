@@ -109,4 +109,11 @@ describe("HomePage", () => {
     const q = screen.getByRole("link", { name: /fix Australia to Paradip now or wait/i });
     expect(q).toHaveAttribute("href", "/chatbot");
   });
+
+  it("does not repeat itself in the hero copy", async () => {
+    renderWithRouter(<HomePage />);
+    await settled();
+    const lead = screen.getByText(/turns freight data into explainable chartering decisions/i);
+    expect((lead.textContent!.match(/East Coast/g) ?? []).length).toBe(1);
+  });
 });
