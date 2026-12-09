@@ -1,4 +1,4 @@
-# Vessel
+# Vessel_Velquix
 
 **Intelligent Freight Forecasting & Vessel Chartering platform** — bulk cargo procurement and vessel chartering from overseas origins to India's East Coast ports. SIH 2026 project.
 

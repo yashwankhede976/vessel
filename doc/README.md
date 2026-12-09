@@ -1,6 +1,6 @@
-# Vessel — Total Project Flow
+# Vessel_Velquix — Total Project Flow
 
-Visual, end-to-end map of the **Vessel** platform: an intelligent freight-forecasting and vessel-chartering decision-support system for bulk cargo procurement into India's East Coast ports (SIH 2026).
+Visual, end-to-end map of the **Vessel_Velquix** platform: an intelligent freight-forecasting and vessel-chartering decision-support system for bulk cargo procurement into India's East Coast ports (SIH 2026).
 
 This document is diagram-first. Every diagram below is a [Mermaid](https://mermaid.js.org/) block that renders on GitHub and in most Markdown viewers. For prose specs see [`../docs/`](../docs/README.md); this file traces *how data and requests flow* through the whole stack.
 

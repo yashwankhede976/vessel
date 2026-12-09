@@ -173,7 +173,7 @@ REST_FRAMEWORK = {
 
 # OpenAPI / documentation (drf-spectacular).
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Vessel API",
+    "TITLE": "Vessel_Velquix API",
     "DESCRIPTION": (
         "Intelligent Freight Forecasting & Vessel Chartering platform API. "
         "See docs/API_CONVENTIONS.md for response, versioning, pagination, "
