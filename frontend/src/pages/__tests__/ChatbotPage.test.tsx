@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "../../test/utils";
 import ChatbotPage from "../ChatbotPage";
@@ -61,5 +62,32 @@ describe("ChatbotPage", () => {
     await waitFor(() =>
       expect(screen.queryByText(/recommended action is MONITOR/i)).not.toBeInTheDocument(),
     );
+  });
+
+  describe("prompt handed over from the Home page", () => {
+    const renderWithPrompt = (prompt: unknown) =>
+      render(
+        <MemoryRouter initialEntries={[{ pathname: "/chatbot", state: { prompt } }]}>
+          <ChatbotPage />
+        </MemoryRouter>,
+      );
+
+    it("pre-fills the input but does not send it", () => {
+      renderWithPrompt("Should I fix Australia to Paradip now or wait?");
+      expect(screen.getByLabelText("Chat message")).toHaveValue(
+        "Should I fix Australia to Paradip now or wait?",
+      );
+      expect(sendMock).not.toHaveBeenCalled();
+    });
+
+    it("ignores a prompt that is not a string", () => {
+      renderWithPrompt({ evil: true });
+      expect(screen.getByLabelText("Chat message")).toHaveValue("");
+    });
+
+    it("starts empty when opened without a prompt", () => {
+      renderWithRouter(<ChatbotPage />);
+      expect(screen.getByLabelText("Chat message")).toHaveValue("");
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import PageHeader from "../components/layout/PageHeader";
 import { Card } from "../components/ui";
 import { DataLabel } from "../components/domain";
@@ -65,7 +66,11 @@ const DEFAULT_CONTEXT: ChatContext = {
 
 export default function ChatbotPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
-  const [input, setInput] = useState("");
+  // An example question from the Home page arrives as router state; it only
+  // pre-fills the box, the user still decides whether to send it.
+  const location = useLocation();
+  const prompt = (location.state as { prompt?: unknown } | null)?.prompt;
+  const [input, setInput] = useState(typeof prompt === "string" ? prompt.slice(0, 2000) : "");
   const [busy, setBusy] = useState(false);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const nextId = useRef(1);
