@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "../../brand";
 import { Badge } from "../ui";
 import "./TopNav.css";
 
@@ -22,7 +23,7 @@ export default function TopNav({ onToggleSidebar }: TopNavProps) {
           <span className="topnav__mark" aria-hidden="true">
             ⚓
           </span>
-          <span className="topnav__name">Vessel</span>
+          <span className="topnav__name">{BRAND_NAME}</span>
           <Badge variant="accent">Beta</Badge>
         </div>
       </div>
