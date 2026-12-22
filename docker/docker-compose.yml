@@ -34,6 +34,8 @@ services:
       retries: 10
 
   backend:
+    # Tagged explicitly so the scheduler can reuse this exact image.
+    image: vessel_velquix-backend:latest
     build:
       context: ..
       dockerfile: docker/backend.Dockerfile
@@ -85,9 +87,10 @@ services:
   #   docker compose -f docker/docker-compose.yml --profile scheduler up
   scheduler:
     profiles: ["scheduler"]
-    build:
-      context: ..
-      dockerfile: docker/backend.Dockerfile
+    # Same image as the backend (built once): a second build of the same
+    # Dockerfile produced a separate image that went stale when only the backend
+    # was rebuilt.
+    image: vessel_velquix-backend:latest
     entrypoint: ["python", "manage.py", "run_scheduler"]
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
