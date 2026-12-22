@@ -20,3 +20,9 @@ ortools==9.15.6755
 # lazily; when OPENAI_API_KEY is unset the chatbot falls back to a grounded
 # rule-based answer and this package is not required at runtime.
 openai==1.54.3
+
+# HTTP client used by the live ingestion sources (Open-Meteo, World Bank, UN
+# Comtrade, INCOIS, IMD, data.gov.in). It was imported lazily but never declared,
+# so a fresh install could not fetch any provider data (every source failed with
+# "The 'requests' package is required").
+requests==2.34.2
