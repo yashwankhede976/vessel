@@ -48,7 +48,9 @@ interface DashState {
  */
 const decisionInput = () => ({
   commodity: "coal",
-  cargo_quantity: "100000",
+  // 75,000 t: a parcel a single seeded Panamax/Kamsarmax can lift. A larger one
+  // (e.g. 100,000 t) correctly yields no single-vessel candidate.
+  cargo_quantity: "75000",
   origin: LANE.origin,
   destination: LANE.destination,
   ...defaultLaycan(),

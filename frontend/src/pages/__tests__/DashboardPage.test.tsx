@@ -86,6 +86,16 @@ describe("DashboardPage", () => {
     expect(body.laycan_end >= body.laycan_start).toBe(true);
   });
 
+  it("asks about a parcel a single vessel can lift", async () => {
+    m.decision.evaluate.mockResolvedValue(decision());
+    renderWithRouter(<DashboardPage />);
+    await waitFor(() => expect(m.decision.evaluate).toHaveBeenCalled());
+    const body = m.decision.evaluate.mock.calls[0][0];
+    // The backend excludes vessels whose payload (95% of DWT) is below the
+    // parcel; the largest seeded open vessel is ~82,000 DWT.
+    expect(Number(body.cargo_quantity)).toBeLessThanOrEqual(77000);
+  });
+
   it("shows no confidence when the decision has none (not a made-up number)", async () => {
     m.decision.evaluate.mockResolvedValue(decision({ confidence: null }));
     renderWithRouter(<DashboardPage />);
