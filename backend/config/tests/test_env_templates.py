@@ -16,6 +16,7 @@ TEMPLATES = [
     REPO_ROOT / ".env.example",
     REPO_ROOT / "backend" / ".env.example",
     REPO_ROOT / "frontend" / ".env.example",
+    REPO_ROOT / "docker" / ".env.example",
 ]
 
 SENSITIVE_NAME = re.compile(r"(KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)", re.IGNORECASE)
