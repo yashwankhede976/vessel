@@ -2,7 +2,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* Wrap instead of squeezing: a long label must not clip the badge. */
+  flex-wrap: wrap;
   gap: var(--sp-2);
+}
+
+.stat-tile__top > :not(.stat-tile__label) {
+  flex-shrink: 0;
 }
 .stat-tile__label {
   margin: 0;
