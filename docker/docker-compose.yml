@@ -1,12 +1,18 @@
-# Local orchestration for the Vessel platform.
+# Local orchestration for the Vessel_Velquix platform.
 # Frontend and backend are separate services (separate images), so each can
 # be deployed independently. Postgres/PostGIS is included for local dev.
 #
-# Usage (from repo root):
-#   docker compose -f docker/docker-compose.yml up --build
+# Usage (from repo root) - this creates docker/.env with generated secrets the
+# first time, then builds and starts everything in the background:
+#   ./scripts/docker-up.sh
 #
-# Secrets/config come from the environment / an .env file (never commit real
-# secrets). See the root .env.example.
+# Secrets come from docker/.env (git-ignored; see docker/.env.example). The
+# database password and Django secret are REQUIRED and have no default, so the
+# stack cannot start with a well-known credential. Never commit real values.
+
+# A dedicated project name keeps these containers and volumes separate from any
+# earlier stack that was started from this directory.
+name: vessel_velquix
 
 services:
   db:
@@ -14,7 +20,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-vessel}
       POSTGRES_USER: ${POSTGRES_USER:-vessel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - run ./scripts/docker-up.sh}
     # Bound to loopback: the database is for the backend container (and local
     # tooling), not for other machines on the network.
     ports:
@@ -33,10 +39,11 @@ services:
       dockerfile: docker/backend.Dockerfile
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required - run ./scripts/docker-up.sh}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
-      DATABASE_URL: ${DATABASE_URL:-postgres://vessel:changeme@db:5432/vessel}
+      # Built from the same variables as the db service so the two cannot drift.
+      DATABASE_URL: postgres://${POSTGRES_USER:-vessel}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - run ./scripts/docker-up.sh}@db:5432/${POSTGRES_DB:-vessel}
       # Allow the Dockerized frontend (8080) and the local Vite dev server (5173).
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:5173}
       # Shared cache for chat memory + throttle counters. gunicorn runs several
@@ -59,8 +66,20 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Published on loopback only; put a reverse proxy in front for anything else.
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # migrations + seeding run before gunicorn starts
+      start_period: 90s
 
   # Opt-in: refreshes keyless data sources and raises alerts on an interval.
   #   docker compose -f docker/docker-compose.yml --profile scheduler up
@@ -72,12 +91,12 @@ services:
     entrypoint: ["python", "manage.py", "run_scheduler"]
     environment:
       DJANGO_ENV: ${DJANGO_ENV:-development}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
-      DATABASE_URL: ${DATABASE_URL:-postgres://vessel:changeme@db:5432/vessel}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required - run ./scripts/docker-up.sh}
+      DATABASE_URL: postgres://${POSTGRES_USER:-vessel}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - run ./scripts/docker-up.sh}@db:5432/${POSTGRES_DB:-vessel}
       CACHE_URL: ${CACHE_URL:-filecache:///tmp/vessel-cache}
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
 
   frontend:
     build:
@@ -86,9 +105,10 @@ services:
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
 
 volumes:
   db_data:
