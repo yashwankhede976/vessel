@@ -70,16 +70,18 @@ App: http://localhost:5173 — shows "Frontend is running" and the backend conne
 
 ## Quick start (Docker)
 
-Frontend and backend build into **separate images** and can be deployed independently. For local orchestration (adds PostGIS):
+Frontend and backend build into **separate images** and can be deployed independently. One command builds and starts everything (PostGIS, API, web app) in the background:
 
 ```bash
-docker compose -f docker/docker-compose.yml up --build
+./scripts/docker-up.sh
 ```
+
+The first run generates `docker/.env` with random secrets (git-ignored, never printed).
 
 - Frontend: http://localhost:8080
 - Backend health: http://localhost:8000/api/v1/health/
 
-See [`docker/README.md`](./docker/README.md).
+See [`docker/README.md`](./docker/README.md) for commands, secrets and the scheduler.
 
 ## Configuration
 
